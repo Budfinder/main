@@ -533,3 +533,66 @@ html body .controls .best-match-list .best-match-more:focus-visible {
 .map-search-recovery[hidden] { display: none; }
 .map-search-recovery p { margin: 0 0 8px; }
 .map-search-recovery .secondary-btn { display: inline-flex; align-items: center; min-height: 44px; margin: 0 6px 6px 0; }
+.popup-strain-actions .popup-price-explanation { display: block; grid-column: 1 / -1; min-height: 0; color: var(--muted); font-size: 12px; line-height: 1.5; }
+#journey-use-location { margin: 8px 0; width: 100%; }
+#journey-place-search { width: 100%; min-height: 44px; }
+#stash-shelf .stash-shelf-head-copy > a { display: inline-flex; align-items: center; min-height: 44px; color: var(--accent); }
+
+/* Narrow desktop windows and iPads: with the 408px panel open the map can be under 450px wide,
+   so keep the toolbar inside the map, lift the results note above it and keep zoom clear of the menu. */
+@media (min-width: 768px) {
+  body:not(.compact-layout):not(.desktop-controls-hidden) #ui-toggles {
+    max-width: calc(100vw - 448px);
+  }
+}
+@media (min-width: 768px) and (max-width: 1199px) {
+  body:not(.compact-layout):not(.desktop-controls-hidden) #map .leaflet-bottom.leaflet-left {
+    bottom: calc(var(--app-map-action-height, 56px) + 8px);
+  }
+}
+@media (min-width: 768px) and (max-width: 919px) {
+  body:not(.compact-layout):not(.desktop-controls-hidden) #map .leaflet-top {
+    top: calc(var(--app-map-top-clearance, 84px) - 24px);
+  }
+}
+/* The map credit (required by OpenStreetMap) sits just above the desktop toolbar rather than under it. */
+@media (min-width: 768px) {
+  body:not(.compact-layout) #map .leaflet-bottom.leaflet-right {
+    bottom: calc(var(--app-map-action-height, 56px) + 8px);
+  }
+}
+
+/* Opening status in Dutch time: shop panel and near-me cards. */
+.popup-open-status[hidden] { display: none !important; }
+.popup-open-status { margin: 6px 0 8px; font-size: 13px; line-height: 1.35; }
+.popup-open-status strong { display: block; color: var(--accent-text, var(--accent)); }
+.popup-open-status.is-closing strong { color: var(--secondary-text, #b5651d); }
+.popup-open-status.is-closed strong { color: var(--control-muted); }
+.popup-open-status span { display: block; color: var(--control-muted); font-size: 12px; }
+.popup-open-status:not([hidden]) {
+  min-height: 32px;
+  padding-left: 40px;
+  background: url("../images/key-figures/pocket-watch.png") left center / 32px auto no-repeat;
+}
+#map-search-recovery::before {
+  content: "";
+  display: block;
+  width: 160px;
+  aspect-ratio: 4 / 3;
+  margin: 0 0 6px;
+  background: url("../images/nothing-found.webp") center / contain no-repeat;
+}
+.popup-shop-page-link[hidden] { display: none !important; }
+.best-match-open { display: block; font-size: 12px; font-weight: 700; color: var(--accent-text, var(--accent)); }
+.best-match-open.is-closing { color: var(--secondary-text, #b5651d); }
+.best-match-open.is-closed { color: var(--control-muted); font-weight: 400; }
+.destination-card-open { display: block; font-size: 12px; font-weight: 700; color: var(--accent-text, var(--accent)); }
+.destination-card-open.is-closing { color: var(--secondary-text, #b5651d); }
+.destination-card-open.is-closed { color: var(--control-muted); font-weight: 400; }
+
+/* First view: search, popular searches and places. The Menus & prices link row and the
+   "how search works" notes appear once there are results to explain. */
+#map-tools-content:has(.best-match-panel[hidden]) .map-search-context,
+#map-tools-content:has(.best-match-panel[hidden]) .map-matching-help {
+  display: none;
+}

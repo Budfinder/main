@@ -9,7 +9,7 @@ const source = fs.readFileSync(require.resolve('../scripts/budfinder-skunkworks-
 function harness() {
   const memory=new Map();
   const localStorage={getItem:key=>memory.has(key)?memory.get(key):null,setItem:(key,value)=>memory.set(key,value),removeItem:key=>memory.delete(key)};
-  const ids=['skunk-status','skunk-shop-search','skunk-strain-list','skunk-shop-results','skunk-shop-status','skunk-saved-shops','skunk-radius','skunk-unvisited','skunk-recent','skunk-site-defaults','skunk-strain-form','skunk-strain-input','skunk-preferences-form','skunk-strain-options'];
+  const ids=['skunk-status','skunk-shop-search','skunk-strain-list','skunk-shop-results','skunk-shop-status','skunk-saved-shops','skunk-radius','skunk-unvisited','skunk-recent','skunk-site-defaults','skunk-heading-cone','skunk-strain-form','skunk-strain-input','skunk-preferences-form','skunk-strain-options'];
   const els=Object.fromEntries(ids.map(id=>[id,{id,value:'',checked:false,innerHTML:'',textContent:'',listeners:{},addEventListener(type,fn){this.listeners[type]=fn;},focus(){}}]));
   const types=['sativa','indica','hybrid','hash'].map(value=>({value,checked:false}));
   const doc={getElementById:id=>els[id]||null,querySelectorAll:selector=>selector==='input[name="type"]'?types:selector==='input[name="type"]:checked'?types.filter(x=>x.checked):[]};
@@ -90,4 +90,19 @@ test('removing the last favourite clears legacy map indices so it cannot return'
   assert.equal(h.localStorage.getItem('favorites'),'[]');
   assert.equal(api.readLocations(h.localStorage)['url:/cs-abraxas.html'].visited,true);
   assert.equal(api.readLocations(h.localStorage)['url:/cs-abraxas.html'].favorite,false);
+});
+
+test('the direction cone switch starts off and saves as soon as it is ticked',async()=>{
+  const h=harness();await settle();
+  assert.equal(h.els['skunk-heading-cone'].checked,false);
+  h.els['skunk-heading-cone'].checked=true;
+  h.els['skunk-heading-cone'].listeners.change({target:h.els['skunk-heading-cone']});
+  assert.equal(api.readHeadingCone(h.localStorage),true);
+  assert.match(h.els['skunk-status'].textContent,/Direction cone on/);
+  h.els['skunk-heading-cone'].checked=false;
+  h.els['skunk-heading-cone'].listeners.change({target:h.els['skunk-heading-cone']});
+  assert.equal(api.readHeadingCone(h.localStorage),false);
+  h.memory.set(api.HEADING_CONE_KEY,'true');
+  h.window.listeners.storage({key:api.HEADING_CONE_KEY});
+  assert.equal(h.els['skunk-heading-cone'].checked,true,'a change in another tab shows here');
 });

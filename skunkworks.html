@@ -10,7 +10,7 @@
   <link rel="icon" href="images/budfinder-badge-v3.ico" />
   <link rel="stylesheet" href="styles/budfinder-home-base.css?v=20261118-names1" />
   <link rel="stylesheet" href="styles/budfinder-polish.css?v=20261118-review1" />
-  <link rel="stylesheet" href="styles/budfinder-skunkworks.css?v=20261115-benchmark1" />
+  <link rel="stylesheet" href="styles/budfinder-skunkworks.css?v=20261121-field-art" />
   <script src="https://unpkg.com/papaparse@5.3.2/papaparse.min.js" integrity="sha384-6kRQDsV2kVYRSENnw7WnekWKCx8/Lmv7rFKpDuR2AoIbjlBShlYcs3x0QlE3kuRh" crossorigin="anonymous"></script>
 </head>
 <body>
@@ -20,11 +20,17 @@
   </nav>
   <main id="skunkworks-main" class="skunkworks-page">
     <header class="skunkworks-intro">
-      <span class="skunkworks-eyebrow">Your personal Budfinder</span>
-      <h1>Welcome to Skunkworks.</h1>
+      <div class="skunkworks-intro-copy">
+        <div class="skunkworks-signature">
+          <img src="images/skunkworks/leaf-tail.webp" alt="" width="512" height="512" />
+          <span class="skunkworks-eyebrow">Your personal Budfinder</span>
+        </div>
+        <h1>Welcome to Skunkworks.</h1>
         <p>Keep track of the strains and shops you like. Then ask the map what’s around to discover nearby favourites, below-average prices and places you haven’t visited.</p>
-      <p class="skunkworks-note">Saved on this device. The map uses your location only when you choose to share it.</p>
-      <a class="skunkworks-primary" href="map.html">Open the map</a>
+        <p class="skunkworks-note">Saved on this device. The map uses your location only when you choose to share it.</p>
+        <a class="skunkworks-primary" href="map.html">Open the map</a>
+      </div>
+      <div class="skunkworks-field-print" aria-hidden="true"></div>
     </header>
     <div id="skunk-status" class="skunkworks-status" role="status" aria-live="polite"></div>
     <div class="skunkworks-grid">
@@ -81,13 +87,22 @@
         <div class="benchmark-actions"><button id="benchmark-save" type="button" disabled>Save benchmark</button><button id="benchmark-reset" type="button" disabled>Use public benchmark</button></div>
         <p id="benchmark-status" class="skunkworks-note" role="status" aria-live="polite"></p>
       </section>
+      <section class="skunkworks-card skunkworks-preferences" aria-labelledby="skunk-experiments-heading">
+        <span class="skunkworks-eyebrow">Try it out</span>
+        <h2 id="skunk-experiments-heading">Map experiments</h2>
+        <p>New map features to try before everyone gets them. Each one is off until you turn it on, and only on this device.</p>
+        <div class="skunkworks-form">
+          <label class="skunkworks-check"><input id="skunk-heading-cone" type="checkbox" /> Show which way I’m facing</label>
+        </div>
+        <p class="skunkworks-note">Adds a cone to your blue location dot. It points where your phone is facing, or the way you’re walking if your phone has no compass. The map stays north-up. On an iPhone, tap Locate me on the map and allow motion access.</p>
+      </section>
     </div>
   </main>
-  <script src="scripts/budfinder-theme.js?v=20261028-review2"></script>
-  <script src="scripts/budfinder-page-settings.js?v=20261115-benchmark1"></script>
-  <script src="scripts/budfinder-skunkworks.js?v=20261118-anon3"></script>
+  <script src="scripts/budfinder-theme.js?v=20261121-early1"></script>
+  <script src="scripts/budfinder-page-settings.js?v=20261121-links1"></script>
+  <script src="scripts/budfinder-skunkworks.js?v=20261211-cone1"></script>
   <script src="scripts/budfinder-benchmark.js?v=20261118-benchmark2"></script>
-  <script src="scripts/budfinder-skunkworks-page.js?v=20261118-anon3"></script>
+  <script src="scripts/budfinder-skunkworks-page.js?v=20261211-cone1"></script>
   <script src="scripts/budfinder-benchmark-page.js?v=20261118-benchmark2"></script>
 </body>
 </html>

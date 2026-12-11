@@ -45,6 +45,7 @@
     byId('skunk-unvisited').checked = profile.showUnvisited;
     byId('skunk-recent').checked = profile.preferRecent;
     byId('skunk-site-defaults').checked = api.readSiteDefaults(localStorage);
+    byId('skunk-heading-cone').checked = api.readHeadingCone(localStorage);
     document.querySelectorAll('input[name="type"]').forEach(input => { input.checked = profile.types.includes(input.value); });
   }
   byId('skunk-strain-form').addEventListener('submit', event => {
@@ -118,10 +119,19 @@
       announce('Preferences saved. Open the map and choose “What’s around?”');
     });
   });
+  // Experiments save as soon as they are switched.
+  byId('skunk-heading-cone').addEventListener('change', event => {
+    safely(() => {
+      api.writeHeadingCone(localStorage, event.target.checked);
+      announce(event.target.checked
+        ? 'Direction cone on. Open the map and tap Locate me.'
+        : 'Direction cone off.');
+    });
+  });
   window.addEventListener('storage', event => {
     if (api.STRAIN_KEYS.includes(event.key)) renderStrains();
     if (api.LOCATION_KEYS.includes(event.key)) renderShops();
-    if (event.key === api.PROFILE_KEY) renderProfile();
+    if (event.key === api.PROFILE_KEY || event.key === api.HEADING_CONE_KEY) renderProfile();
     if (event.key === api.SITE_DEFAULTS_KEY) { renderProfile(); renderShops(); }
   });
   // Storage events do not fire in the tab which cleared its own settings.

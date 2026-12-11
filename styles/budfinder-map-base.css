@@ -3239,6 +3239,7 @@
     :root[data-map-theme-tone="dark"] .selection-actions .ghost-btn,
     :root[data-map-theme-tone="dark"] .selection-actions .neutral-btn,
     :root[data-map-theme-tone="dark"] .destination-card-action:not(.is-primary),
+    :root[data-map-theme-tone="dark"] .popup-target-btn,
     :root[data-map-theme-tone="dark"] .popup-journey-add-btn,
     :root[data-map-theme-tone="dark"] .popup-journey-move-btn {
       background: var(--control-bg-strong) !important;
@@ -4577,7 +4578,7 @@
 
     .strain-spotlight-hero {
       display: grid;
-      grid-template-columns: 120px minmax(0, 1fr);
+      grid-template-columns: minmax(0, 1fr);
       gap: 12px;
       align-items: stretch;
     }
@@ -4988,6 +4989,7 @@
       width: min(352px, calc(100vw - 92px));
     }
 
+    .popup-target-btn,
     .popup-journey-start-btn,
     .popup-journey-add-btn,
     .popup-journey-move-btn,
@@ -5023,6 +5025,7 @@
       line-height: 1.4;
     }
 
+    .popup-target-btn,
     .popup-journey-start-btn,
     .popup-journey-add-btn,
     .popup-journey-move-btn {
@@ -5033,8 +5036,13 @@
       box-shadow: none;
     }
 
+    .popup-target-btn,
     .popup-journey-add-btn {
       color: var(--control-text, var(--ink));
+    }
+
+    .popup-target-btn[aria-pressed="true"] {
+      border-color: var(--accent) !important;
     }
 
     .popup-journey-order {

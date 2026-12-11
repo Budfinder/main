@@ -5,3 +5,11 @@ database/coffeeshops.sqlite
 .claude/
 recovery_backups/
 __pycache__/
+upload_settings.ini
+publish.log
+.publish.pid
+# Any copy of the SQLite database, wherever it is saved.
+*.sqlite
+*.sqlite3
+# Finder's folder-view files.
+.DS_Store

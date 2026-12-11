@@ -909,3 +909,17 @@ html[data-budfinder-mode="dark"] .strain-art:not(:has(img)) .strain-art-fallback
   color: inherit;
   text-underline-offset: 3px;
 }
+.discovery-browser-topbar { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.discovery-browser-topbar > a { color: var(--accent); white-space: nowrap; }
+@media (max-width: 680px) {
+  body.database-browser-open .discovery-browser-topbar { margin-bottom: 10px; }
+  body.database-browser-open .discovery-browser-heading { margin-bottom: 8px; }
+  body.database-browser-open .discovery-browser-heading p { display: none; }
+  body.database-browser-open .discovery-browser-heading h2 { font-size: 25px; }
+  body.database-browser-open .discovery-browser-search { margin: 0; }
+  body.database-browser-open .discovery-browser-search label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  body.database-browser-open .discovery-browser-filters { padding: 8px 10px; margin-top: 0; }
+  body.database-browser-open #discovery-browser-filter-status:empty { display: none; }
+  body.database-browser-open .discovery-browser-filter { gap: 4px; }
+  body.database-browser-open .database-data-note { margin: 0 0 8px; }
+}

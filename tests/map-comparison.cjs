@@ -98,7 +98,7 @@ test('freshest-first map results put unknown dates last and preserve the result 
   const locations = [{name:'Old',Coffeeshop:true},{name:'Unknown',Coffeeshop:true},{name:'New',Coffeeshop:true}];
   const context = vm.createContext({document:{getElementById:id=>elements[id]||null}, locations,
     menuExplore:explore, shelfStrainNames:['Gelato','Amnesia Haze','White Widow'],
-    renderMapStrainResult(){},hasBestMatchContext:()=>true,isCoffeeShopLocation:loc=>loc.Coffeeshop,
+    renderMapStrainResult(){},hasBestMatchContext:()=>true,isTimeAwareNearby:()=>false,isCoffeeShopLocation:loc=>loc.Coffeeshop,
     localMapSearchCity:()=>'',isCompactMobileLayout:()=>false,getBestMatchSummary:()=> '3 visible stops.',
     getFreshnessTime:value=>{const time=Date.parse(value);return Number.isFinite(time)?time:null;},
     inferCityFromCsvPath:()=>'',currentCsvPath:'',buildBestMatchReason:()=> 'Matching strain',
@@ -128,7 +128,7 @@ test('a phone shows the first six matches and a Show more button reveals the res
   const locations = Array.from({length:8},(_,i)=>({name:`Shop ${i+1}`,city:'Nijmegen',Coffeeshop:true}));
   let city = 'Nijmegen';
   const context = vm.createContext({document:{getElementById:id=>elements[id]||null}, locations,
-    menuExplore:explore, shelfStrainNames:[], renderMapStrainResult(){}, hasBestMatchContext:()=>true,
+    menuExplore:explore, shelfStrainNames:[], renderMapStrainResult(){}, hasBestMatchContext:()=>true,isTimeAwareNearby:()=>false,
     isCoffeeShopLocation:loc=>loc.Coffeeshop, localMapSearchCity:()=>city,
     locationIsInSearchCity:(loc,name)=>loc.city===name, isCompactMobileLayout:()=>true,
     getBestMatchSummary:()=> '8 visible stops.', getFreshnessTime:()=>null, inferCityFromCsvPath:()=>'',

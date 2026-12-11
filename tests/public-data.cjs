@@ -8,11 +8,24 @@ const data = require('../scripts/budfinder-data.js');
 test('a source belonging to a closed shop cannot contribute an active map match', () => {
   const shops = [
     {shop_id: 1, name: 'Old Shop', shop_key: 'cs-oldshop', is_closed: 1},
-    {shop_id: 2, name: 'New Shop', shop_key: 'cs-newshop', image_url: 'https://example.org/OldShop/menu.jpg'},
+    {shop_id: 2, name: 'New Shop', shop_key: 'cs-newshop', image_url: 'https://example.org/OldShop/Menus/OldShop20190927.jpg'},
     {shop_id: 3, name: 'Open Shop', image_url: 'https://example.org/OpenShop/menu.jpg'},
-    {shop_id: 4, name: 'Hidden Shop', show_in_admin: 0}
+    {shop_id: 4, name: 'Hidden Shop', show_in_admin: 0},
+    // Tyson 2.0's own new menu sits in the closed Softland's folder on the menu site.
+    {shop_id: 5, name: 'Successor', shop_key: 'cs-successor', image_url: 'https://example.org/Old%20Shop/Menus/30378.jpg?x=OldShop'}
   ];
   assert.deepEqual([...data.unavailableShopIds(shops)], ['1', '2', '4']);
+});
+
+test('the menus page applies the same folder rule without the shared script', () => {
+  const source = fs.readFileSync(require.resolve('../scripts/budfinder-database.js'), 'utf8');
+  const context = vm.createContext({});
+  vm.runInContext(`${source.match(/function sourceToken[\s\S]*?\n}\n/)[0]}
+    ${source.match(/function menuFileToken[\s\S]*?\n}\n/)[0]}
+    this.menuFileToken = menuFileToken;`, context);
+  assert.equal(context.menuFileToken('https://example.org/Softland/Menus/30378.jpg'), '30378jpg');
+  assert.equal(context.menuFileToken('https://example.org/Stones%20Corner/Menus/StonesCorner0424.jpg#top'), 'stonescorner0424jpg');
+  assert.equal(context.menuFileToken(''), '');
 });
 
 test('archives and directories never inherit an official-website label', () => {

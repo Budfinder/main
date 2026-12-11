@@ -28,8 +28,8 @@
   <link rel="icon" type="image/x-icon" href="images/budfinder-badge-v3.ico" />
   <link rel="stylesheet" href="styles/budfinder-database.css?v=20260905-clarity1" />
   <link rel="stylesheet" href="styles/budfinder-polish.css?v=20261118-review1" />
-  <link rel="stylesheet" href="styles/budfinder-database-refinements.css?v=20261118-summary1" />
-  <link rel="stylesheet" href="styles/budfinder-menu.css?v=20261118-shop5" />
+  <link rel="stylesheet" href="styles/budfinder-database-refinements.css?v=20261118-journeys3" />
+  <link rel="stylesheet" href="styles/budfinder-menu.css?v=20261121-icons1" />
   <link rel="stylesheet" href="styles/budfinder-explore.css?v=20261028-explore1" />
 
 </head>
@@ -63,6 +63,7 @@
           <strong id="database-search-title">What are you looking for?</strong>
           <span>Search strains, growers, coffeeshops, towns, and areas.</span>
         </div>
+        <a href="database.html?browser=saved&amp;explore=1">Saved shops</a>
       </div>
       <div class="field database-search-field">
         <div class="database-search-input">
@@ -111,6 +112,7 @@
     <section id="discovery-browser" class="discovery-browser" aria-live="polite" hidden>
       <div class="discovery-browser-topbar">
         <button class="discovery-browser-back" type="button" data-close-discovery-browser>← Back to database home</button>
+        <a href="database.html?browser=saved&amp;explore=1">Saved shops</a>
       </div>
       <div class="discovery-browser-heading">
         <div>
@@ -195,7 +197,7 @@
             <button type="button" data-browse-mode="fresh">Fresh menus</button>
             <button type="button" data-browse-mode="under10">Under €10</button>
             <button type="button" data-browse-mode="rare">2-3 shop finds</button>
-            <button type="button" data-browse-mode="cali">Cali available</button>
+            <button type="button" data-browse-mode="cali">Cali listings</button>
             <button type="button" data-browse-mode="sativa">Sativa</button>
             <button type="button" data-browse-mode="hybrid">Hybrid</button>
             <button type="button" data-browse-mode="indica">Indica</button>
@@ -253,7 +255,7 @@
             <select id="sort-filter">
               <option value="">Mode order</option>
               <option value="deals">Best deals</option>
-              <option value="availability">Most available</option>
+              <option value="availability">Most listed</option>
               <option value="cheapest">Lowest price</option>
               <option value="average">Average price</option>
               <option value="name">A-Z</option>
@@ -306,9 +308,9 @@
             <span id="metric-average" class="metric-value">Loading...</span>
             <span class="metric-label">Average price / g</span>
           </div>
-          <button class="metric" type="button" data-metric-browse-mode="available" aria-label="Show strains ordered by most commonly stocked">
+          <button class="metric" type="button" data-metric-browse-mode="available" aria-label="Show strains ordered by most widely listed">
             <span id="metric-most-stocked" class="metric-value">Loading...</span>
-            <span class="metric-label">Most commonly stocked</span>
+            <span class="metric-label">Most widely listed</span>
           </button>
           <button class="metric" type="button" data-metric-browse-mode="rare" aria-label="Show strains stocked in two or three shops">
             <span id="metric-rare" class="metric-value">Loading...</span>
@@ -423,11 +425,12 @@
   <button id="jump-top" class="jump-top-btn" type="button">Top</button>
 
   <script src="scripts/budfinder-logos.js?v=20261118-thumbs1"></script>
-  <script src="scripts/budfinder-theme.js?v=20261028-review2"></script>
-  <script src="scripts/budfinder-page-settings.js?v=20261115-benchmark1"></script>
-  <script src="scripts/budfinder-data.js?v=20261031-usability1"></script>
+  <script src="scripts/budfinder-theme.js?v=20261121-early1"></script>
+  <script src="scripts/budfinder-page-settings.js?v=20261121-links1"></script>
+  <script src="scripts/budfinder-data.js?v=20261202-menufile1"></script>
+  <script src="scripts/budfinder-hours.js?v=20261121-hours1"></script>
   <script src="scripts/budfinder-search.js?v=20261118-menu-evidence1"></script>
-  <script src="scripts/budfinder-explore.js?v=20261028-explore1"></script>
-  <script src="scripts/budfinder-database.js?v=20261118-summary1"></script>
+  <script src="scripts/budfinder-explore.js?v=20261118-journeys3"></script>
+  <script src="scripts/budfinder-database.js?v=20261211-nophotos1"></script>
 </body>
 </html>

@@ -1,20 +1,20 @@
 {
-  "exported_at_utc": "2026-11-18T16:54:13.401899+00:00",
+  "exported_at_utc": "2026-12-11T20:13:52.598113+00:00",
   "counts": {
     "shops": 444,
-    "strains": 2046,
-    "active_offerings": 6556,
-    "menu_entries": 6566,
-    "strain_index": 2046,
-    "site_updates": 5,
-    "search_shops": 306,
-    "search_strains": 2046,
-    "search_growers": 24,
+    "strains": 2093,
+    "active_offerings": 6610,
+    "menu_entries": 6618,
+    "strain_index": 2093,
+    "site_updates": 7,
+    "search_shops": 308,
+    "search_strains": 2093,
+    "search_growers": 39,
     "search_cities": 15,
-    "home_active_shops": 302,
-    "home_active_listings": 6521,
+    "home_active_shops": 304,
+    "home_active_listings": 6603,
     "price_checks": 0,
-    "old_menu_listings": 1345
+    "old_menu_listings": 1378
   },
   "files": [
     "shops.json",

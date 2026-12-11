@@ -84,7 +84,8 @@ test('strain maps retain listed prices with more than 36 desktop or 12 mobile ma
       journeyLayerGroup: null, markerLayoutController: null,
       isCompactMobileLayout: () => compact,
       refreshSharedMenuMatchIds() {}, shouldShowMarkerOnMap: () => true,
-      getCategoryFilterLabel: value => value, updateMapSearchArea() {}
+      getCategoryFilterLabel: value => value, updateMapSearchArea() {},
+      keptMapIndexes: () => new Set(), syncMapTarget() {}
     });
     vm.runInContext(shippedFunction('updateMarkers'), state);
     state.updateMarkers();

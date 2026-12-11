@@ -1,7 +1,7 @@
 /* Shared, dependency-free menu filters and links between the map and menus. */
 (() => {
   'use strict';
-  const KEYS = ['city', 'type', 'price', 'age', 'cali', 'legal'];
+  const KEYS = ['city', 'type', 'price', 'age', 'cali', 'legal', 'grower'];
   const normalise = value => String(value || '').trim().toLowerCase().replace(/\s+/g, ' ');
   const escape = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
   const choices = {
@@ -11,14 +11,15 @@
     cali: [['', 'Any origin'], ['1', 'Cali'], ['0', 'Not Cali']],
     legal: [['', 'Any project status'], ['1', 'Legal project'], ['0', 'Outside legal project']]
   };
-  const labels = { city: 'Location', type: 'Type', price: 'Price per gram', age: 'Menu age', cali: 'Origin', legal: 'Legal project' };
+  const labels = { city: 'Location', type: 'Type', price: 'Price per gram', age: 'Menu age', cali: 'Origin', legal: 'Legal project', grower: 'Grower' };
 
   function clean(input = {}) {
     if (!input || typeof input !== 'object') input = {};
     const output = Object.fromEntries(KEYS.map(key => [key, '']));
     output.city = String(input.city || '').trim().slice(0, 100);
+    output.grower = String(input.grower || '').trim().slice(0, 100);
     if (['netherlands', 'all netherlands', 'all'].includes(normalise(output.city))) output.city = '';
-    for (const key of KEYS.filter(key => key !== 'city')) {
+    for (const key of KEYS.filter(key => !['city', 'grower'].includes(key))) {
       const value = String(input[key] ?? '');
       output[key] = choices[key].some(([option]) => option === value) ? value : '';
     }
@@ -69,7 +70,7 @@
       url.searchParams.set('detail', 'strain');
       url.searchParams.set('strain', context.strain);
     } else if (context.browser) {
-      url.searchParams.set('browser', context.browser === 'strains' ? 'strains' : 'shops');
+      url.searchParams.set('browser', ['strains', 'saved'].includes(context.browser) ? context.browser : 'shops');
     }
     if (context.source) url.searchParams.set('source', context.source === 'map' ? 'map' : 'menus');
     const back = safeReturn(context.returnTo);
@@ -88,6 +89,7 @@
   function matches(row, filters, options = {}) {
     const values = clean(filters);
     if (values.city && normalise(row.shop_city || row.city) !== normalise(values.city)) return false;
+    if (values.grower && normalise(row.grower) !== normalise(values.grower)) return false;
     if (values.type && normalise(row.base_type) !== values.type) return false;
     if (values.cali && String(Number(row.is_cali) || 0) !== values.cali) return false;
     if (values.legal && String(Number(row.is_legal) || 0) !== values.legal) return false;
@@ -131,7 +133,7 @@
       const keys = active(values);
       count.textContent = keys.length ? `${keys.length} active` : 'All menus';
       chips.innerHTML = keys.map(key => {
-        const name = options[key].find(([option]) => normalise(option) === normalise(values[key]))?.[1] || values[key];
+        const name = options[key]?.find(([option]) => normalise(option) === normalise(values[key]))?.[1] || values[key];
         return `<button type="button" data-remove-explore-filter="${key}" aria-label="Remove ${escape(labels[key].toLowerCase())} filter: ${escape(name)}">${escape(name)} <span aria-hidden="true">×</span></button>`;
       }).join('') + (keys.length ? '<button type="button" class="explore-clear-filters" data-clear-explore-filters>Clear filters</button>' : '');
     }

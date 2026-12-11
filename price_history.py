@@ -10,6 +10,7 @@ import math
 import sqlite3
 from collections import defaultdict
 from datetime import datetime, timezone
+from fractions import Fraction
 from itertools import groupby
 
 
@@ -79,6 +80,16 @@ def _averages(state, cities, eligible_shop_ids):
     return output
 
 
+def _mean_of_cents(values):
+    """Average prices already rounded to cents, rounding an exact half cent to even.
+
+    Float division turns 15.835 into 15.834999..., so it would round down while
+    the custom benchmark on the homepage (whole-cent arithmetic) rounds up.
+    """
+    cents = sum(round(value * 100) for value in values)
+    return round(Fraction(cents, len(values))) / 100
+
+
 def _shop_average(listings):
     strains = defaultdict(list)
     for name, price in listings.values():
@@ -142,7 +153,7 @@ def build_price_history(conn: sqlite3.Connection, shops, current_offerings, expo
                     "strain_count": len(shop_names), "listing_count": len(listings),
                 }
             values_by_scope["benchmark"] = {
-                "average_price": round(sum(means) / len(means), 2) if len(means) == len(tracked) else None,
+                "average_price": _mean_of_cents(means) if len(means) == len(tracked) else None,
                 "shop_count": len(means), "strain_count": len(names), "listing_count": listing_count,
             }
         # For untracked shops, record only genuine observation days (and the

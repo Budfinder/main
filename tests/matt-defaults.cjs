@@ -27,10 +27,10 @@ test('device overrides survive hiding and restoring Budfinder’s published valu
   const context = vm.createContext({
     locations, localStorage, window:{BudfinderSkunkworks:api},
     document:{getElementById:()=>({querySelector:selector=>fields[selector]})},
-    popupCardId:()=>'', renderStars:value=>`stars:${value}`,
+    popupCardId:()=>'', renderStars:value=>`stars:${value}`, syncPopupOpeningState(){},
     shelfStrainNames:[], normaliseShelfStrainNames:items=>items, saveShelfStrains(){},
-    favorites:[], legacyFavoriteIndices:[], readLocationPreference:loc=>prefs[loc.name],
-    writeLocationPreference(){}, persistLegacyFavorites(){}
+    favorites:[], legacyFavoriteIndices:[], mobileShopState:null, readLocationPreference:loc=>prefs[loc.name],
+    writeLocationPreference(){}, syncSavedShopFavorites() {}, persistLegacyFavorites(){}
   });
   vm.runInContext(['hydrateLocationPreferences','syncPopupPersonalState'].map(extract).join('\n'), context);
   context.hydrateLocationPreferences();

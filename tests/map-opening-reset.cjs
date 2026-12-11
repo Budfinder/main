@@ -72,7 +72,8 @@ test('Clear all cancels pending searches, removes every filter and preserves cam
     missionMode:'wanted',selectedCategories:['favourites'],journeyPlanner:route,
     menuExplore:explore,sharedMenuFilters:{price:'under15'},sharedMenuFilterControl:{set(){}},
     hideMapSearchSuggestions(){},clearMapFilterHistory(){},clearRouteUi(){},syncCategoryCheckboxes(){},clearExplorerFocus(){},clearActiveStrainFilterState(){},
-    getDefaultLocationCategories:()=>['Coffeeshop'],updateNearestLabel(){},updateDestinationDropdown(){},updateDistanceInfo(){},updateMarkers(){},updateSelectionCard(){},refreshDestinationCards(){},updateControlsSummary(){},syncClearSelectionToggle(){},setRouteStatus(){},schedulePersistMapSession(){}
+    getDefaultLocationCategories:()=>['Coffeeshop'],updateNearestLabel(){},updateDestinationDropdown(){},updateDistanceInfo(){},updateMarkers(){},updateSelectionCard(){},refreshDestinationCards(){},updateControlsSummary(){},syncClearSelectionToggle(){},setRouteStatus(){},schedulePersistMapSession(){},
+    captureMapFilterState:()=>({}),mapFiltersKey:()=>'same',syncClearFiltersButton(){}
   });
   vm.runInContext(['beginMapSearchView','syncMapSearchUrl','resetMapFilters'].map(fn).join('\n'),context);
   context.resetMapFilters();

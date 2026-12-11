@@ -21,6 +21,9 @@
     let markers = [];              // Leaflet markers
     let markerLayoutController = null;
     let meLocationMarker = null;   // current user location marker
+    // Skunkworks experiment: a cone on the blue dot pointing the way you face.
+    let headingConeEnabled = readHeadingConeSetting();
+    const headingState = { compass: null, gps: null, shown: null, listening: '', permission: 'unknown' };
     let controlsVisible = false;   // controls panel visibility
     let controlsCollapsed = false; // collapsed atlas state across layouts
     let directionsVisible = false; // directions panel visibility
@@ -188,11 +191,13 @@
       return sharedMenuMatchIds === null || sharedMenuMatchIds.has(String(loc.db_shop_id));
     }
 
-    async function setSharedMenuFilters(next) {
+    /** Only Location moves the map; other filters leave the visitor where they were looking. */
+    async function setSharedMenuFilters(next, { showMatches = false } = {}) {
       rememberMapFilterState();
       const previousCity = sharedMenuFilters.city;
       sharedMenuFilters = menuExplore.clean(next);
-      if (hasMapSearchQuery() && sharedMenuFilters.city && normaliseText(previousCity) !== normaliseText(sharedMenuFilters.city)) {
+      const cityChanged = normaliseText(previousCity) !== normaliseText(sharedMenuFilters.city);
+      if (hasMapSearchQuery() && sharedMenuFilters.city && cityChanged) {
         mapSearchViewCity = sharedMenuFilters.city;
         mapSearchViewAllCities = false;
       }
@@ -210,7 +215,7 @@
         updateDestinationDropdown();
         refreshDestinationCards();
         updateDestinationSearchStatus();
-        fitMapToVisibleMarkers();
+        if (cityChanged || showMatches) fitMapToVisibleMarkers();
       } catch (_) {
         const help = document.querySelector('#map-explore-filters .explore-filter-help');
         if (help) help.textContent = 'Menu filters are unavailable. Clear filters or try again.';
@@ -223,7 +228,7 @@
       try {
         const rows = await loadActiveOfferingsRows();
         sharedMenuFilterControl = menuExplore.mount(host, {
-          filters: sharedMenuFilters, cities: rows.map(row => row.shop_city), collapsed: true, onChange: setSharedMenuFilters
+          filters: sharedMenuFilters, cities: rows.map(row => row.shop_city), collapsed: true, onChange: filters => setSharedMenuFilters(filters)
         });
         updateMarkers();
         updateDestinationDropdown();
@@ -296,6 +301,12 @@
     };
     let savedJourneys = [];
     let journeyLayerGroup = null;
+    let targetRef = '';            // The shop being headed for; kept until it is dismissed.
+    let outingReady = false;       // The saved route and target are loaded, so changes may be saved.
+    let spotlightShopId = '';      // A lone shop link ("Open on map"): shown whatever the filters say.
+    let sessionViewRestored = false;
+    let clearedMapFilters = null;  // What Clear filters took away, while it can still be undone.
+    let clearedRoute = null;       // The same for Clear route.
 
     // Multi-select categories: 'all', 'favourites', and CSV Y/N flags
     let selectedCategories = ['all'];
@@ -338,15 +349,6 @@
 
     // Downloaded logos live under images/logos/. Keep this narrow so missing
     // files do not trigger repeated fallback requests during map rendering.
-    const STRAIN_IMAGE_BASE_PATHS = ['images/strains/', './images/strains/', '/images/strains/'];
-    const STRAIN_IMAGE_MAP_CANDIDATES = [
-      'database/strain_image_map.csv',
-      './database/strain_image_map.csv',
-      '/database/strain_image_map.csv',
-      'strain_image_map.csv',
-      './strain_image_map.csv',
-      '/strain_image_map.csv'
-    ];
     const FALLBACK_MARKER_ICON_URL =
       'https://raw.githubusercontent.com/pointhi/leaflet-color-markers/master/img/marker-icon-grey.png';
     const LOGO_MARKER_SIZE = 44;
@@ -395,9 +397,6 @@
     let popupStrainIndexReady = false;
     let popupStrainIndexPromise = null;
     let strainMetaByKey = new Map(); // normalised strain name -> visual metadata
-    let strainImageByKey = new Map(); // normalised strain name -> image filename
-    let strainImageMapReady = false;
-    let strainImageMapPromise = null;
     const MASTER_COFFEESHOP_CSV_PATH = 'database/locations/coffeeshops.csv';
     let masterCoffeeshopRowsPromise = null;
     let nationwideLocationRowsPromise = null;
@@ -416,6 +415,7 @@
     const MAP_FOCUS_SHOPS_STORAGE_KEY = 'budfinder_map_focus_shops';
     const MAP_SESSION_STORAGE_KEY = 'budfinder_map_sessions_v1';
     const MAP_VIEW_STORAGE_KEY = 'budfinder_map_view_v1';
+    const MAP_OUTING_STORAGE_KEY = 'budfinder_map_outing_v1';
     const MAP_SESSION_MAX_AGE_MS = 90 * 24 * 60 * 60 * 1000;
     const MAP_SESSION_VIEWPORT_MAX_DISTANCE_METERS = 100000;
     const HOW_GUIDE_DISABLED_STORAGE_KEY = 'budfinder_how_guide_disabled';
@@ -1175,7 +1175,9 @@
       const fromUrl = parseShopIdList(params.get('shops') || params.get('shop_ids') || '');
       const strainName = (params.get('strain') || params.get('strain_name') || '').toString().trim();
       const strainShopIds = parseShopIdList(params.get('strain_shops') || params.get('all_shops') || '');
-      if (fromUrl.length || strainName || strainShopIds.length) {
+      spotlightShopId = fromUrl.length === 1 && !strainName && !strainShopIds.length &&
+        !['search', 'q', 'query'].some(key => params.get(key)) ? String(fromUrl[0]) : '';
+      if (!spotlightShopId && (fromUrl.length || strainName || strainShopIds.length)) {
         return {
           shopIds: fromUrl,
           strainName,
@@ -1391,6 +1393,34 @@
       saveStoredJson(LEGACY_FAVORITES_STORAGE_KEY, favorites);
     }
 
+    function syncSavedShopFavorites() {
+      const shared = window.BudfinderData;
+      if (!shared?.savedShopIds) return;
+      let ids = shared.savedShopIds(localStorage);
+      // Merge the older map favourites once, then let the shared list own shop saves.
+      if (!loadStoredJson('budfinder_saved_shops_migrated', false)) {
+        ids = shared.saveShopIds(localStorage, [...ids, ...favorites
+          .map(index => locations[index]?.db_shop_id).filter(id => id != null)]);
+        saveStoredJson('budfinder_saved_shops_migrated', true);
+      }
+      const selected = new Set(ids);
+      favorites = locations.flatMap((loc, index) => {
+        const saved = loc.db_shop_id != null
+          ? selected.has(String(loc.db_shop_id))
+          : favorites.includes(index);
+        return saved ? [index] : [];
+      });
+    }
+
+    function saveMapShop(index, saved) {
+      const id = locations[index]?.db_shop_id;
+      const shared = window.BudfinderData;
+      if (id == null || !shared?.savedShopIds) return;
+      const ids = shared.savedShopIds(localStorage).filter(value => value !== String(id));
+      shared.saveShopIds(localStorage, saved ? [String(id), ...ids] : ids);
+      saveStoredJson('budfinder_saved_shops_migrated', true);
+    }
+
     function saveRecentDestinations() {
       saveStoredJson(RECENT_DESTINATIONS_STORAGE_KEYS, recentDestinationKeys);
     }
@@ -1519,7 +1549,8 @@
         });
       }
 
-      favorites = Array.from(new Set(favorites)).slice(0, 10);
+      favorites = Array.from(new Set(favorites));
+      syncSavedShopFavorites();
       persistLegacyFavorites();
     }
 
@@ -2104,11 +2135,12 @@
 
     function hasExplicitMapContextInUrl() {
       const params = new URLSearchParams(window.location.search || '');
+      const added = spotlightShopId ? ['shop', 'shops', 'shop_id', 'shop_ids', 'explore'] : [];
       return [
         'q', 'query', 'search', 'search_city', 'search_view', 'strain', 'shop', 'shops', 'shop_id', 'shop_ids',
         'strain_shops', 'all_shops', 'intent', 'destination', 'explore',
-        'filter_city', 'filter_type', 'filter_price', 'filter_age', 'filter_cali', 'filter_legal'
-      ].some(key => params.has(key));
+        'filter_city', 'filter_type', 'filter_price', 'filter_age', 'filter_cali', 'filter_legal', 'filter_grower'
+      ].some(key => params.has(key) && !added.includes(key));
     }
 
     function loadPersistedMapSession(pathLike) {
@@ -2116,11 +2148,20 @@
       const datasets = envelope && envelope.datasets && typeof envelope.datasets === 'object'
         ? envelope.datasets
         : {};
-      const entry = datasets[getMapSessionDatasetKey(pathLike)];
-      if (!entry || !entry.state || typeof entry.state !== 'object') return null;
-      const updatedAt = Number(entry.updatedAt || 0);
-      if (!updatedAt || Date.now() - updatedAt > MAP_SESSION_MAX_AGE_MS) return null;
-      return entry.state;
+      const usable = entry => Boolean(entry && entry.state && typeof entry.state === 'object' &&
+        Number(entry.updatedAt) && Date.now() - Number(entry.updatedAt) <= MAP_SESSION_MAX_AGE_MS);
+      const key = getMapSessionDatasetKey(pathLike);
+      const [latestKey, latest] = Object.entries(datasets).filter(([, entry]) => usable(entry))
+        .sort((a, b) => Number(b[1].updatedAt) - Number(a[1].updatedAt))[0] || [];
+      if (!latest || latestKey === key) return latest ? latest.state : null;
+      // Last used in another city: the filters come along, but nothing tied to that city.
+      const state = latest.state;
+      return {
+        ...state,
+        url: '', viewport: null, selectedDestinationRef: '', explorerFocusShopIds: [],
+        mapSearchViewCity: state.mapSearchViewCity ? csvLabelFromPath(pathLike) : '',
+        sharedMenuFilters: { ...(state.sharedMenuFilters || {}), city: '' }
+      };
     }
 
     function getSelectedDestinationRef() {
@@ -2141,6 +2182,8 @@
         ...filterState,
         selectedDestination: null,
         selectedDestinationRef: getSelectedDestinationRef(),
+        url: window.location.search,
+        mapSearchEntityKind,
         searchText: destinationSearch ? destinationSearch.value : (locationSearchText || strainFilterText || ''),
         travelMode: modeSelect ? modeSelect.value : 'walking',
         destinationSort: sortSelect ? sortSelect.value : 'best-match',
@@ -2177,6 +2220,31 @@
       if (!mapSessionReady) return;
       if (mapSessionSaveTimer !== null) window.clearTimeout(mapSessionSaveTimer);
       mapSessionSaveTimer = window.setTimeout(persistMapSessionNow, delay);
+    }
+
+    /** Keep the route and target through reloads, other pages and city changes. */
+    function persistOuting() {
+      if (!outingReady) return;
+      if (!targetRef && !journeyPlanner.start && !journeyPlanner.stops.length) {
+        removeStorageKey(MAP_OUTING_STORAGE_KEY);
+        return;
+      }
+      saveStoredJson(MAP_OUTING_STORAGE_KEY, {
+        updatedAt: Date.now(), target: targetRef, start: journeyPlanner.start, stops: journeyPlanner.stops
+      });
+    }
+
+    function restoreOuting() {
+      // Once per page. Shops must be matched to their menus first, or saved places look unknown and would be lost.
+      if (outingReady || !locations.some(loc => loc && Number.isFinite(loc.db_shop_id))) return;
+      outingReady = true;
+      const saved = loadStoredJson(MAP_OUTING_STORAGE_KEY, {});
+      if (!saved.updatedAt || Date.now() - Number(saved.updatedAt) > MAP_SESSION_MAX_AGE_MS) return;
+      targetRef = findJourneyLocationIndexByRef(saved.target) === null ? '' : String(saved.target);
+      journeyPlanner = {
+        start: saved.start && typeof saved.start === 'object' ? saved.start : null,
+        stops: normaliseJourneyStops(saved.stops)
+      };
     }
 
     function isValidPersistedViewport(viewport) {
@@ -2248,17 +2316,28 @@
         sortSelect.value = state.destinationSort;
       }
 
+      mapSearchEntityKind = (state.mapSearchEntityKind || '').toString();
       await restoreMapFilterState(filterState, { preserveViewport: true });
 
       const searchInput = document.getElementById('destination-search');
       if (searchInput && typeof state.searchText === 'string') {
         searchInput.value = state.searchText;
       }
+      // The list of places is rebuilt while menus load, which drops the chosen one.
+      const destinationSelect = document.getElementById('destination-select');
+      if (destinationSelect && destinationIndex !== null &&
+          Array.from(destinationSelect.options).some(option => option.value === String(destinationIndex))) {
+        destinationSelect.value = String(destinationIndex);
+        lastDestinationSelectValue = destinationSelect.value;
+        updateDistanceInfo();
+        refreshSelectedMarkerIcons();
+      }
 
       if (isPersistedViewportRelevantToLocations(state.viewport)) {
         const viewport = state.viewport;
         map.setView([Number(viewport.lat), Number(viewport.lng)], Number(viewport.zoom), { animate: false });
         initialViewportRestored = true;
+        sessionViewRestored = true;
       }
 
       locationTrackingWanted = !!state.locationTrackingWanted;
@@ -2481,6 +2560,7 @@
 
       syncHeroBannerState();
       document.body.classList.toggle('mobile-controls-open', showMobileOverlay);
+      document.body.classList.toggle('mobile-results-bar', controlsVisible && controlsCollapsed && isMobile);
       document.body.classList.toggle('mobile-directions-open', showMobileDirections);
       document.body.classList.toggle('desktop-controls-hidden', hideDesktopGap);
       if (uiToggles) {
@@ -2789,18 +2869,6 @@
       return fallbackLogoCandidates(logoFilename, loc, { ...options, skipGuesses: localWithoutLogo });
     }
 
-    function strainImageCandidates(imageFilename) {
-      const raw = (imageFilename || '').toString().trim();
-      if (!raw) return [];
-      const encoded = encodeURIComponent(raw);
-      const out = [];
-      STRAIN_IMAGE_BASE_PATHS.forEach(base => {
-        out.push(`${base}${encoded}`);
-        out.push(`${base}${raw}`);
-      });
-      return Array.from(new Set(out));
-    }
-
     function escapeHtmlAttr(s) {
       return (s || '').toString()
         .replace(/&/g, '&amp;')
@@ -2816,28 +2884,6 @@
         .replace(/>/g, '&gt;');
     }
 
-    function getStrainImageFilename(name) {
-      const key = normaliseText(name || '');
-      if (!key || !strainImageByKey.has(key)) return '';
-      return strainImageByKey.get(key) || '';
-    }
-
-    function getStrainImageHtml(name) {
-      const filename = getStrainImageFilename(name);
-      if (!filename) return '';
-      const candidates = strainImageCandidates(filename);
-      if (!candidates.length) return '';
-      const first = escapeHtmlAttr(candidates[0]);
-      const joined = candidates.map(escapeHtmlAttr).join('|');
-      const safeName = escapeHtmlAttr(name || 'strain');
-      return (
-        `<span class="stash-bag-art-media">` +
-          `<img src="${first}" alt="${safeName} strain art" ` +
-          `data-candidates="${joined}" data-idx="0" onerror="strainImageFallback(this)">` +
-        `</span>`
-      );
-    }
-
     function getStrainRailFallbackLabel(name) {
       const canonical = getCanonicalStrainName(name) || (name || '').toString().trim();
       const parts = canonical.split(/\s+/).filter(Boolean);
@@ -2847,80 +2893,15 @@
 
     function getTopShelfRailIconHtml(name) {
       const fallbackLabel = escapeHtml(getStrainRailFallbackLabel(name));
-      const filename = getStrainImageFilename(name);
-      if (!filename) {
-        return (
-          `<span class="top-shelf-rail-chip-art">` +
-            `<span class="top-shelf-rail-chip-fallback">${fallbackLabel}</span>` +
-          `</span>`
-        );
-      }
-
-      const candidates = strainImageCandidates(filename);
-      if (!candidates.length) {
-        return (
-          `<span class="top-shelf-rail-chip-art">` +
-            `<span class="top-shelf-rail-chip-fallback">${fallbackLabel}</span>` +
-          `</span>`
-        );
-      }
-
-      const first = escapeHtmlAttr(candidates[0]);
-      const joined = candidates.map(escapeHtmlAttr).join('|');
-      const safeName = escapeHtmlAttr(name || 'strain');
       return (
         `<span class="top-shelf-rail-chip-art">` +
-          `<img src="${first}" alt="${safeName} strain art" data-candidates="${joined}" data-idx="0" onerror="strainImageFallback(this)">` +
-          `<span class="top-shelf-rail-chip-fallback" style="display:none;">${fallbackLabel}</span>` +
-        `</span>`
-      );
-    }
-
-    function getSavedToggleThumbHtml(name) {
-      const fallbackLabel = escapeHtml(getStrainRailFallbackLabel(name));
-      const filename = getStrainImageFilename(name);
-      if (!filename) {
-        return `<span class="saved-toggle-thumb"><span class="saved-toggle-thumb-fallback">${fallbackLabel}</span></span>`;
-      }
-
-      const candidates = strainImageCandidates(filename);
-      if (!candidates.length) {
-        return `<span class="saved-toggle-thumb"><span class="saved-toggle-thumb-fallback">${fallbackLabel}</span></span>`;
-      }
-
-      const first = escapeHtmlAttr(candidates[0]);
-      const joined = candidates.map(escapeHtmlAttr).join('|');
-      const safeName = escapeHtmlAttr(name || 'strain');
-      return (
-        `<span class="saved-toggle-thumb">` +
-          `<img src="${first}" alt="${safeName} strain art" data-candidates="${joined}" data-idx="0" onerror="strainImageFallback(this)">` +
-          `<span class="saved-toggle-thumb-fallback" style="display:none;">${fallbackLabel}</span>` +
+          `<span class="top-shelf-rail-chip-fallback">${fallbackLabel}</span>` +
         `</span>`
       );
     }
 
     function getSavedToggleHtml(entries, isOpen) {
       return '<span class="saved-toggle-label">Saved strains</span>';
-    }
-
-    function getStrainSpotlightMediaHtml(name) {
-      const filename = getStrainImageFilename(name);
-      if (!filename) {
-        return '<div class="strain-spotlight-fallback">No strain art yet. Add an image mapping in the data tools and it will show up here.</div>';
-      }
-
-      const candidates = strainImageCandidates(filename);
-      if (!candidates.length) {
-        return '<div class="strain-spotlight-fallback">No strain art yet. Add an image mapping in the data tools and it will show up here.</div>';
-      }
-
-      const first = escapeHtmlAttr(candidates[0]);
-      const joined = candidates.map(escapeHtmlAttr).join('|');
-      const safeName = escapeHtmlAttr(name || 'strain');
-      return (
-        `<img src="${first}" alt="${safeName} strain art" data-candidates="${joined}" data-idx="0" onerror="strainImageFallback(this)">` +
-        `<div class="strain-spotlight-fallback" style="display:none;">No strain art yet. Add an image mapping in the data tools and it will show up here.</div>`
-      );
     }
 
     function getStashBagToneClass(seedValue) {
@@ -2972,11 +2953,6 @@
         compareToggle.setAttribute('aria-pressed', showingSavedStrainMatches ? 'true' : 'false');
       }
       grid.classList.toggle('showing-saved-matches', showingSavedStrainMatches);
-      if (!strainImageMapReady && !strainImageMapPromise) {
-        ensureStrainImageMap().then(() => {
-          updateStashShelf();
-        });
-      }
       if (!showShelf) return;
 
       if (showingSavedStrainMatches) {
@@ -3003,7 +2979,6 @@
         const isCurrent = normaliseText(strainFilterText) === key;
         const isShelved = isStrainShelved(name);
         const market = getStrainMarketInfo(name);
-        const artHtml = getStrainImageHtml(name);
         const ribbon = isCurrent ? 'Current' : (source === 'shelf' ? 'Saved' : 'Live');
         const artSub = market.matchCount
           ? `${market.matchCount} shop${market.matchCount === 1 ? '' : 's'} lit up`
@@ -3020,11 +2995,10 @@
           : 'Lowest listed price appears when menu pricing is live.';
 
         return (
-          `<article class="stash-bag ${getStashBagToneClass(getStrainShelfToneSeed(name))}${artHtml ? ' has-art' : ''}${isCurrent ? ' is-current is-active-filter' : ''}" data-strain="${escapeHtmlAttr(name)}">` +
+          `<article class="stash-bag ${getStashBagToneClass(getStrainShelfToneSeed(name))}${isCurrent ? ' is-current is-active-filter' : ''}" data-strain="${escapeHtmlAttr(name)}">` +
             `<button type="button" class="stash-bag-remove" data-stash-remove="${escapeHtmlAttr(name)}" aria-label="Remove ${escapeHtmlAttr(name)} from saved strains">&times;</button>` +
             `<button type="button" class="stash-bag-main" data-stash-activate="${escapeHtmlAttr(name)}">` +
               `<span class="stash-bag-art">` +
-                `${artHtml}` +
                 `<span class="stash-bag-ribbon">${escapeHtml(ribbon)}</span>` +
                 `<span class="stash-bag-art-title">${escapeHtml(getStrainShelfArtTitle(meta))}</span>` +
                 `<span class="stash-bag-art-sub">${escapeHtml(artSub)}</span>` +
@@ -3075,12 +3049,6 @@
       const toggleLabel = document.getElementById('top-shelf-rail-toggle-label');
       const toggleIcon = document.getElementById('top-shelf-rail-toggle-icon');
       if (!rail || !list) return;
-
-      if (!strainImageMapReady && !strainImageMapPromise) {
-        ensureStrainImageMap().then(() => {
-          updateTopShelfRail();
-        });
-      }
 
       const entries = getStashShelfEntries(true).slice(0, 8);
       const shouldShowRail = !!locations.length && !!entries.length && !heroPopupVisible;
@@ -3147,37 +3115,6 @@
       }
     }
 
-    function strainImageFallback(imgEl) {
-      const advanced = tryNextImageCandidate(imgEl);
-      if (!advanced) {
-        const spotlight = imgEl.closest('.strain-spotlight-media');
-        if (spotlight) {
-          imgEl.style.display = 'none';
-          const fallback = spotlight.querySelector('.strain-spotlight-fallback');
-          if (fallback) fallback.style.display = 'flex';
-          return;
-        }
-        const railArt = imgEl.closest('.top-shelf-rail-chip-art');
-        if (railArt) {
-          imgEl.style.display = 'none';
-          const fallback = railArt.querySelector('.top-shelf-rail-chip-fallback');
-          if (fallback) fallback.style.display = 'flex';
-          return;
-        }
-        const savedToggleThumb = imgEl.closest('.saved-toggle-thumb');
-        if (savedToggleThumb) {
-          imgEl.style.display = 'none';
-          const fallback = savedToggleThumb.querySelector('.saved-toggle-thumb-fallback');
-          if (fallback) fallback.style.display = 'grid';
-          return;
-        }
-        const media = imgEl.closest('.stash-bag-art-media');
-        if (media) media.style.display = 'none';
-        const bag = imgEl.closest('.stash-bag');
-        if (bag) bag.classList.remove('has-art');
-      }
-    }
-
     // Same fallback logic for marker logo images.
     // If no logo path works, use a plain marker pin image.
     function markerLogoFallback(imgEl) {
@@ -3197,7 +3134,6 @@
       }
     }
     window.popupLogoFallback = popupLogoFallback;
-    window.strainImageFallback = strainImageFallback;
     window.markerLogoFallback = markerLogoFallback;
 
     // =========================================================
@@ -3443,6 +3379,7 @@
       return L.divIcon({
         html:
           `<div class="me-marker-wrap" aria-label="Your location">` +
+            `<span class="me-marker-heading" aria-hidden="true"></span>` +
             `<span class="me-marker-ping"></span>` +
             `<span class="me-marker-dot"></span>` +
           `</div>`,
@@ -3484,6 +3421,7 @@
           L.DomEvent.disableScrollPropagation(container);
           L.DomEvent.on(button, 'click', async event => {
             L.DomEvent.stop(event);
+            startHeadingTracking();
             if (!lastPosition) {
               try {
                 await requestUserLocation({ label: 'Finding your live location...' });
@@ -3538,6 +3476,7 @@
           offset: [0, -12],
           className: 'me-location-tooltip'
         });
+        renderHeadingCone();
         return;
       }
 
@@ -3546,6 +3485,156 @@
         meLocationMarker.addTo(map);
       }
       if (typeof meLocationMarker.bringToFront === 'function') meLocationMarker.bringToFront();
+      renderHeadingCone();
+    }
+
+    function readHeadingConeSetting() {
+      const api = window.BudfinderSkunkworks;
+      try {
+        return Boolean(api && typeof api.readHeadingCone === 'function' && api.readHeadingCone(localStorage));
+      } catch (_err) {
+        return false;
+      }
+    }
+
+    // iPhones report webkitCompassHeading, clockwise from north. Other phones
+    // report an absolute alpha, which runs anticlockwise. Both describe the top
+    // edge of the phone, so a turned screen adds its own angle.
+    function compassHeadingFromEvent(event, screenAngle = 0) {
+      if (!event) return null;
+      let heading = null;
+      if (typeof event.webkitCompassHeading === 'number' && Number.isFinite(event.webkitCompassHeading)) {
+        heading = event.webkitCompassHeading;
+      } else if (event.absolute === true && typeof event.alpha === 'number' && Number.isFinite(event.alpha)) {
+        heading = 360 - event.alpha;
+      }
+      if (heading === null) return null;
+      return (((heading + (Number(screenAngle) || 0)) % 360) + 360) % 360;
+    }
+
+    // GPS only knows your direction while you are moving.
+    function gpsHeadingFromCoords(coords) {
+      if (!coords || coords.heading === null || coords.heading === undefined) return null;
+      const heading = Number(coords.heading);
+      if (!Number.isFinite(heading)) return null;
+      if (coords.speed !== null && coords.speed !== undefined) {
+        const speed = Number(coords.speed);
+        if (Number.isFinite(speed) && speed < 0.5) return null;
+      }
+      return ((heading % 360) + 360) % 360;
+    }
+
+    // The compass wins while it is live; otherwise the last direction of travel
+    // is shown for a minute.
+    function pickHeading(state, now = Date.now()) {
+      if (state.compass && now - state.compass.at <= 3000) return { deg: state.compass.deg, source: 'compass' };
+      if (state.gps && now - state.gps.at <= 60000) return { deg: state.gps.deg, source: 'gps' };
+      return null;
+    }
+
+    // Eases toward the next reading the short way round, so the cone turns
+    // from 350° to 10° through north rather than spinning backwards.
+    function smoothHeading(previous, next, weight = 0.3) {
+      if (!Number.isFinite(next)) return previous;
+      if (!Number.isFinite(previous)) return next;
+      const delta = ((((next - previous) % 360) + 540) % 360) - 180;
+      return previous + delta * weight;
+    }
+
+    function currentScreenAngle() {
+      const orientation = window.screen && window.screen.orientation;
+      const angle = orientation ? Number(orientation.angle) : NaN;
+      if (Number.isFinite(angle)) return angle;
+      return Number(window.orientation) || 0;
+    }
+
+    function onCompassReading(event) {
+      const deg = compassHeadingFromEvent(event, currentScreenAngle());
+      if (deg === null) return;
+      headingState.compass = { deg, at: Date.now() };
+      renderHeadingCone();
+    }
+
+    function noteGpsHeading(coords) {
+      if (!headingConeEnabled) return;
+      const deg = gpsHeadingFromCoords(coords);
+      if (deg !== null) headingState.gps = { deg, at: Date.now() };
+    }
+
+    function renderHeadingCone() {
+      const element = meLocationMarker && typeof meLocationMarker.getElement === 'function'
+        ? meLocationMarker.getElement()
+        : null;
+      const wrap = element ? element.querySelector('.me-marker-wrap') : null;
+      if (!wrap) return;
+      const picked = headingConeEnabled ? pickHeading(headingState) : null;
+      if (!picked) {
+        headingState.shown = null;
+        wrap.classList.remove('has-heading');
+        return;
+      }
+      // Skip readings within half a degree of what is already shown.
+      const gap = Number.isFinite(headingState.shown)
+        ? Math.abs(((((picked.deg - headingState.shown) % 360) + 540) % 360) - 180)
+        : Infinity;
+      if (gap < 0.5 && wrap.classList.contains('has-heading')) return;
+      const next = smoothHeading(headingState.shown, picked.deg, picked.source === 'compass' ? 0.3 : 1);
+      headingState.shown = next;
+      wrap.style.setProperty('--me-heading', `${next.toFixed(1)}deg`);
+      wrap.classList.add('has-heading');
+    }
+
+    // Call from a tap: iPhones only ask for compass access during one.
+    function startHeadingTracking() {
+      if (!headingConeEnabled || headingState.listening) return;
+      const Orientation = window.DeviceOrientationEvent;
+      if (!Orientation) return;
+      const listen = () => {
+        if (headingState.listening || !headingConeEnabled) return;
+        headingState.listening = 'ondeviceorientationabsolute' in window ? 'deviceorientationabsolute' : 'deviceorientation';
+        window.addEventListener(headingState.listening, onCompassReading);
+      };
+      // Android's absolute compass needs no permission.
+      if ('ondeviceorientationabsolute' in window || typeof Orientation.requestPermission !== 'function') {
+        listen();
+        return;
+      }
+      // iPhones answer "no" when asked outside a tap, so a refusal is not
+      // final: the next tap on Locate me asks again. After a real refusal
+      // Safari answers by itself, without showing the prompt again.
+      if (headingState.permission === 'asking') return;
+      headingState.permission = 'asking';
+      let asked;
+      try {
+        asked = Promise.resolve(Orientation.requestPermission());
+      } catch (_err) {
+        headingState.permission = 'unknown';
+        return;
+      }
+      asked.then(result => {
+        headingState.permission = result === 'granted' ? 'granted' : 'denied';
+        if (result === 'granted') listen();
+      }).catch(() => {
+        headingState.permission = 'unknown';
+      });
+    }
+
+    function stopHeadingTracking() {
+      if (headingState.listening) window.removeEventListener(headingState.listening, onCompassReading);
+      headingState.listening = '';
+      headingState.compass = null;
+      headingState.gps = null;
+      renderHeadingCone();
+    }
+
+    function refreshHeadingConeSetting() {
+      headingConeEnabled = readHeadingConeSetting();
+      if (!headingConeEnabled) {
+        stopHeadingTracking();
+        return;
+      }
+      if (geolocationWatchId !== null) startHeadingTracking();
+      renderHeadingCone();
     }
 
     function popupLogoHtml(loc) {
@@ -3788,7 +3877,8 @@
             if (!res.ok) continue;
             const data = await res.json();
             if (Array.isArray(data)) {
-              activeOfferingsRows = data;
+              const displayStrain = window.BudfinderData?.strainName || (name => name);
+              activeOfferingsRows = data.map(row => (row && row.strain_name ? { ...row, strain_name: displayStrain(row.strain_name) } : row));
               popupMenuBatchSignal = buildPopupMenuBatchSignal(activeOfferingsRows.filter(isActiveOfferingRowAvailable));
               return activeOfferingsRows;
             }
@@ -3841,7 +3931,8 @@
       return {
         amount,
         currency: ((row && row.price_currency) || '€').toString().trim() || '€',
-        unit: ((row && row.price_unit) || 'g').toString().trim() || 'g'
+        unit: ((row && row.price_unit) || 'g').toString().trim() || 'g',
+        cali: Number(row && row.is_cali) === 1 || (row && row.is_cali) === true
       };
     }
 
@@ -3865,7 +3956,8 @@
       if (!priceEntry) return '';
       const currency = (priceEntry.currency || '€').toString().trim() || '€';
       const unit = (priceEntry.unit || 'g').toString().trim() || 'g';
-      return `${currency}|${unit}`;
+      // Cali imports cost about twice as much, so they are only compared with other Cali listings.
+      return `${currency}|${unit}|${priceEntry.cali ? 'cali' : 'regular'}`;
     }
 
     function buildStrainAveragePriceMap(rows) {
@@ -4842,9 +4934,8 @@
     function mapPriceEvidenceLabel(info, mixedDates) {
       if (mixedDates) return 'Prices from multiple menu records';
       const label = formatPopupMenuDateInfo(info);
-      return label.startsWith('Menu dated ')
-        ? `Listed on the ${label.slice('Menu dated '.length)} menu`
-        : label;
+      // "13 Oct 2026" is enough beside a price; "Listed on the 13 Oct 2026 menu" said it twice.
+      return label.startsWith('Menu dated ') ? label.slice('Menu dated '.length) : label;
     }
 
     function getShopSourceMeta(loc) {
@@ -4857,11 +4948,76 @@
       return meta && meta.image_url ? meta.image_url : '';
     }
 
+    // Opening hours (Dutch time) and each shop's own page, loaded after the map is on screen.
+    let openingHoursByShopId = {};
+    let shopPagePaths = {};
+
+    function loadShopHoursAndPages() {
+      fetch('database/opening_hours.json', { cache: 'no-cache' })
+        .then(res => (res.ok ? res.json() : null))
+        .then(data => {
+          openingHoursByShopId = (data && data.shops && typeof data.shops === 'object') ? data.shops : {};
+          refreshOpenStatuses();
+        })
+        .catch(() => {});
+      if (window.BudfinderData?.shopPages) {
+        window.BudfinderData.shopPages().then(pages => {
+          shopPagePaths = (pages && pages.shops) || {};
+          refreshOpenStatuses();
+        });
+      }
+    }
+
+    function hoursForLocation(loc) {
+      const id = loc && loc.db_shop_id;
+      return id ? openingHoursByShopId[String(id)] || null : null;
+    }
+
+    /** Open, closing, closed or unknown, optionally at the time you would arrive. */
+    function openStatusForLocation(loc, travelMinutes = 0) {
+      const hours = hoursForLocation(loc);
+      if (!hours || !window.BudfinderHours) return null;
+      const result = window.BudfinderHours.status(hours, new Date(), { travelMinutes });
+      return result.state === 'unknown' ? null : result;
+    }
+
+    function refreshOpenStatuses() {
+      if (mobileShopState) syncPopupPersonalState(mobileShopState.index);
+      if (nearbyExploreActive) updateDestinationDropdown();
+    }
+    window.setInterval(() => { if (!document.hidden) refreshOpenStatuses(); }, 60 * 1000);
+
+    function syncPopupOpeningState(index, card) {
+      const loc = locations[index];
+      const status = card.querySelector('.popup-open-status');
+      if (status) {
+        const open = openStatusForLocation(loc);
+        const summary = window.BudfinderHours ? window.BudfinderHours.summaryText(hoursForLocation(loc)) : '';
+        status.hidden = !open;
+        if (open) {
+          status.className = `popup-open-status is-${open.state}`;
+          status.innerHTML = `<strong>${escapeHtml(open.label)}</strong>${summary ? `<span>${escapeHtml(summary)}</span>` : ''}`;
+        }
+      }
+      const pageLink = card.querySelector('.popup-shop-page-link');
+      const path = shopPagePaths[String((loc && loc.db_shop_id) || '')];
+      if (pageLink) {
+        pageLink.hidden = !path;
+        if (path) pageLink.setAttribute('href', path);
+      }
+    }
+
     /* Keep the open place panel in step with device preferences and site ratings. */
     function syncPopupPersonalState(index) {
       const loc = locations[index];
       const card = document.getElementById(popupCardId(index));
       if (!loc || !card) return;
+      syncPopupOpeningState(index, card);
+      const save = mobileShopState?.index === index ? mobileShopState.saveButton : card.querySelector('.fav-btn');
+      if (save) {
+        save.textContent = favorites.includes(index) ? 'Saved shop' : 'Save shop';
+        save.setAttribute('aria-pressed', String(favorites.includes(index)));
+      }
       const visit = card.querySelector('.visited-checkbox');
       const rating = card.querySelector('.rating-stars');
       const siteReview = card.querySelector('.popup-site-review');
@@ -4905,7 +5061,7 @@
       content.scrollTop = 0;
       actions.innerHTML = (isCoffeeShopLocation(locations[index]) && locations[index].db_shop_id
         ? `<a href="${escapeHtmlAttr(priceMenusUrl({ shopId: locations[index].db_shop_id }))}">Full menu</a>` : '') +
-        `<a href="https://www.google.com/maps/dir/?api=1&destination=${locations[index].coords.join(',')}&travelmode=walking" target="_blank" rel="noopener noreferrer">Directions</a>`;
+        `<a href="https://www.google.com/maps/dir/?api=1&destination=${locations[index].coords.join(',')}&travelmode=walking" target="_blank" rel="noopener noreferrer" data-target-index="${index}">Directions</a>`;
       if (saveButton) actions.append(saveButton);
       document.body.classList.add('mobile-shop-sheet-open');
       syncShopSheetPresentation();
@@ -5102,10 +5258,10 @@
           metaParts.push(`<span class="popup-strain-price">${escapeHtml(detail.priceText)}</span>`);
         }
         const valueComparison = getAveragePriceComparisonForEntries(n, detail && detail.priceEntries);
-        if (valueComparison) {
+        if (valueComparison && Math.abs(valueComparison.diff / valueComparison.average) >= 0.05) {
           metaParts.push(
             `<span class="popup-strain-value is-${escapeHtmlAttr(valueComparison.tone)}" title="${escapeHtmlAttr(valueComparison.title)}">` +
-              `${escapeHtml(valueComparison.label)} · mean, ${valueComparison.sampleSize} shops${valueComparison.sampleSize === 2 ? ' (small sample)' : ''}` +
+              `${Math.round(Math.abs(valueComparison.diff / valueComparison.average) * 100)}% ${valueComparison.diff < 0 ? 'below' : 'above'} listed average` +
             `</span>`
           );
         }
@@ -5134,6 +5290,7 @@
                 `${metaHtml}` +
               `</summary>` +
               `<span class="popup-strain-actions">` +
+                `${valueComparison ? `<small class="popup-price-explanation">${escapeHtml(valueComparison.title)}</small>` : ''}` +
                 `<button type="button" class="popup-strain-show-shops" data-popup-strain-show-shops="${escapeHtmlAttr(n)}" aria-label="Show all shops listing ${escapeHtmlAttr(n)}">` +
                   `<span class="popup-strain-action-icon" aria-hidden="true">` +
                     `<svg viewBox="0 0 24 24"><path d="M12 21s6-5.2 6-11a6 6 0 1 0-12 0c0 5.8 6 11 6 11Z"></path><circle cx="12" cy="10" r="2.2"></circle></svg>` +
@@ -5324,9 +5481,6 @@
           shelfStrainNames = normaliseShelfStrainNames(shelfStrainNames);
           saveShelfStrains();
           updateGlobalSearchSuggestions();
-          ensureStrainImageMap().then(() => {
-            if (shelfVisible) updateStashShelf();
-          });
         } catch (_err) {
           statusEl.textContent = 'Strain suggestions are unavailable right now.';
           listEl.innerHTML = '<div class="strain-empty">You can still search shops, areas, or try again in a moment.</div>';
@@ -5450,6 +5604,10 @@
 
       offeringAttributeFilterKind = match.kind;
       offeringAttributeFilterValue = match.value;
+      if (match.kind === 'grower' && menuExplore) {
+        sharedMenuFilters = menuExplore.clean({ ...sharedMenuFilters, grower: match.value });
+        sharedMenuFilterControl?.set(sharedMenuFilters);
+      }
       strainFilterText = match.kind === 'grower' ? `Grower: ${match.value}` : 'Legal project';
       strainAllowedShopIds = ids;
       strainAllowedNameCityKeys = nameCityKeys.size ? nameCityKeys : null;
@@ -5532,7 +5690,8 @@
       list.innerHTML = mapSearchSuggestionRows.map(({item, exact}, index) => {
         const meta = [kinds[item.kind], exact ? 'Exact match' : '', item.city,
           item.shopCount ? `${item.shopCount} shop${Number(item.shopCount) === 1 ? '' : 's'} nationwide` : ''].filter(Boolean).join(' · ');
-        return `<button id="map-search-option-${index}" class="secondary-btn map-search-option" type="button" role="option" tabindex="-1" aria-selected="false" data-map-search-option="${index}"><strong>${escapeHtml(item.name)}</strong><span>${escapeHtml(meta)}</span></button>`;
+        const shown = item.kind === 'strain' && window.BudfinderData?.strainName ? window.BudfinderData.strainName(item.name) : item.name;
+        return `<button id="map-search-option-${index}" class="secondary-btn map-search-option" type="button" role="option" tabindex="-1" aria-selected="false" data-map-search-option="${index}"><strong>${escapeHtml(shown)}</strong><span>${escapeHtml(meta)}</span></button>`;
       }).join('');
       list.hidden = !mapSearchSuggestionRows.length;
       input.setAttribute('aria-expanded', String(!list.hidden));
@@ -6150,9 +6309,18 @@
     }
 
     function selectInitialExplorerShopIfUnique() {
-      if (!(explorerFocusShopIds instanceof Set) || explorerFocusShopIds.size !== 1) return false;
-      const [shopId] = Array.from(explorerFocusShopIds);
+      const focused = explorerFocusShopIds instanceof Set && explorerFocusShopIds.size === 1 && !sessionViewRestored
+        ? Array.from(explorerFocusShopIds)[0] : '';
+      const shopId = spotlightShopId || focused;
+      if (!shopId) return false;
       const index = locations.findIndex(loc => String(loc && loc.db_shop_id || '') === String(shopId));
+      if (spotlightShopId && window.history && window.history.replaceState) {
+        // Shown once: reloading later should not jump back to this shop.
+        const url = new URL(window.location.href);
+        ['shop', 'shops', 'shop_id', 'shop_ids'].forEach(key => url.searchParams.delete(key));
+        window.history.replaceState({}, document.title, url.href);
+      }
+      if (spotlightShopId && index >= 0 && map) map.setView(locations[index].coords, 15, { animate: false });
       return index >= 0 ? selectDestinationIndex(index) : false;
     }
 
@@ -6186,7 +6354,7 @@
       );
       syncExplorerFocusControls();
       updateControlsSummary();
-      window.setTimeout(() => fitMapToVisibleMarkers(), 120);
+      if (!sessionViewRestored) window.setTimeout(() => fitMapToVisibleMarkers(), 120);
     }
 
     // =========================================================
@@ -6787,46 +6955,6 @@
       return nationwideLocationRowsPromise;
     }
 
-    function buildStrainImageMap(rows) {
-      const nextMap = new Map();
-      (rows || []).forEach(row => {
-        const strainName = ((row && (row.strain_name || row.name)) || '').toString().trim();
-        const imageFilename = ((row && (row.image_filename || row.filename || row.image)) || '').toString().trim();
-        const key = normaliseText(strainName);
-        if (!key || !imageFilename) return;
-        if (!nextMap.has(key)) {
-          nextMap.set(key, imageFilename);
-        }
-      });
-      strainImageByKey = nextMap;
-      strainImageMapReady = true;
-      return nextMap;
-    }
-
-    async function ensureStrainImageMap() {
-      if (strainImageMapReady) return strainImageByKey.size > 0;
-      if (strainImageMapPromise) return strainImageMapPromise;
-
-      strainImageMapPromise = (async () => {
-        for (const path of STRAIN_IMAGE_MAP_CANDIDATES) {
-          try {
-            const rows = await parseCsvInput(path, { download: true });
-            buildStrainImageMap(rows);
-            return strainImageByKey.size > 0;
-          } catch (_err) {
-            // Try next candidate path.
-          }
-        }
-        strainImageByKey = new Map();
-        strainImageMapReady = true;
-        return false;
-      })().finally(() => {
-        strainImageMapPromise = null;
-      });
-
-      return strainImageMapPromise;
-    }
-
     function cleanDisplayName(value) {
       return (value || '')
         .toString()
@@ -6853,10 +6981,12 @@
         mapSessionSaveTimer = null;
       }
       activeMapSessionDatasetKey = getMapSessionDatasetKey(csvPathLike);
-      const persistedMapSession = options.resetAreaContext === true || hasExplicitMapContextInUrl()
-        ? null
-        : loadPersistedMapSession(csvPathLike);
+      const savedMapSession = options.resetAreaContext === true ? null : loadPersistedMapSession(csvPathLike);
+      // Phones drop a page while another app is in front, then reload its address: carry on from there.
+      const reopening = Boolean(savedMapSession && savedMapSession.url && savedMapSession.url === window.location.search);
+      const persistedMapSession = reopening || !hasExplicitMapContextInUrl() ? savedMapSession : null;
       initialViewportRestored = false;
+      sessionViewRestored = false;
       initialCameraSettled = false;
       // Map each CSV row into a location object.
       // NOTE:
@@ -6972,6 +7102,7 @@
       updateGlobalSearchSuggestions();
 
       hydrateLocationPreferences();
+      restoreOuting();
 
       // Determine the union of boolean category flags across the nationwide
       // catalogue and every town's local places.
@@ -7014,6 +7145,11 @@
 
       initApp();
       if (persistedMapSession) {
+        if (isPersistedViewportRelevantToLocations(persistedMapSession.viewport)) {
+          const { lat, lng, zoom } = persistedMapSession.viewport;
+          map.setView([Number(lat), Number(lng)], Number(zoom), { animate: false });
+          sessionViewRestored = true;
+        }
         await restorePersistedMapSession(persistedMapSession);
       }
       if (openingViewport) {
@@ -7053,10 +7189,12 @@
         // Rich menu metadata is optional; the map still works without it.
       });
       await applyExplorerStrainContextAfterCsvLoad();
-      if (!hasSearchTextOverride) {
+      if (persistedMapSession && hasMapSearchQuery()) {
+        setControlsVisible(true, { collapsed: isCompactMobileLayout() });
+      } else if (!hasSearchTextOverride) {
         applyInitialSearchFromUrlAfterCsvLoad();
       }
-      if ((hasSearchTextOverride || !getInitialSearchFromUrl()) && (locationSearchText || '').trim()) {
+      if ((hasSearchTextOverride || persistedMapSession || !getInitialSearchFromUrl()) && (locationSearchText || '').trim()) {
         const pendingQuery = locationSearchText.toString().replace(/\s+/g, ' ').trim();
         const visibleLocationCount = locations.filter((loc, idx) => passesCategoryFilter(loc, idx)).length;
         scheduleGlobalSearchStrainResolve(pendingQuery, visibleLocationCount, { immediate: true });
@@ -7277,6 +7415,7 @@
       const selectedPath = canonicalCsvPath(e.target.value);
       if (!selectedPath || selectedPath === currentCsvPath) return;
       if (switchMapViewArea(selectedPath, { explicitSelection: true })) {
+        window.BudfinderData?.saveHomeCity(localStorage, isMasterCoffeeshopPath(selectedPath) ? '' : csvLabelFromPath(selectedPath));
         personalisation.defaultCity = csvFileNameFromPath(selectedPath);
         savePersonalisation();
         setRouteStatus(
@@ -7302,11 +7441,12 @@
       map.on('moveend zoomend', () => schedulePersistMapSession());
       markerLayoutController = BudfinderMarkerLayout.attach(map, () => {
         const selectedIndex = getSelectedDestinationIndex();
+        const targetIndex = getTargetIndex();
         return markers.map((marker, index) => ({ marker,
           id: locations[index].shop_key || locations[index].shop_id || index,
           name: locations[index].name,
           visible: marker._budfinderVisible !== false,
-          selected: activePopupLocationIndex === index || selectedIndex === index,
+          selected: activePopupLocationIndex === index || selectedIndex === index || targetIndex === index,
           priority: markerLayoutPriority(index)
         }));
       });
@@ -7332,7 +7472,20 @@
       const scopeControl = L.control({ position: 'bottomleft' });
       scopeControl.onAdd = () => {
         const note = L.DomUtil.create('div', 'map-scope-note');
-        note.innerHTML = '<strong id="map-scope-summary">Search covers all Netherlands</strong>';
+        note.innerHTML =
+          '<div id="map-target" class="map-target" hidden>' +
+            '<button id="map-target-open" class="map-target-open" type="button">' +
+              '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/></svg>' +
+              '<span><b id="map-target-name"></b><span id="map-target-distance"></span></span>' +
+            '</button>' +
+            '<button id="map-target-clear" class="map-target-clear" type="button">✕</button>' +
+          '</div>' +
+          '<strong id="map-scope-summary">Search covers all Netherlands</strong>';
+        note.querySelector('#map-target-open').addEventListener('click', () => {
+          const index = getTargetIndex();
+          if (index !== null) focusDestinationOnMap(index, { minZoom: isCompactMobileLayout() ? 15 : 16, animate: true, duration: 0.45 });
+        });
+        note.querySelector('#map-target-clear').addEventListener('click', () => setMapTarget(null));
         L.DomEvent.disableClickPropagation(note);
         return note;
       };
@@ -7381,6 +7534,7 @@
         const journeyControlsHtml = isArea
           ? ''
           : (
+              `<button type="button" class="popup-target-btn" data-index="${i}" aria-pressed="false">Set as target</button>` +
               `<button type="button" class="popup-journey-start-btn" data-index="${i}">Set route start</button>` +
               `<button type="button" class="popup-journey-add-btn" data-index="${i}">Add Stop</button>` +
               `<span class="popup-journey-order" data-popup-journey-order="${i}" hidden>` +
@@ -7421,9 +7575,10 @@
             `<strong class="popup-shop-title">${escapeHtml(loc.name)}</strong><br>` +
             logoHtml +
             `<p class="popup-site-review" hidden></p>` +
+            (isArea ? '' : '<p class="popup-open-status" hidden></p>') +
             areaControlsHtml +
             (journeyControlsHtml ? `<div class="popup-place-route-actions">${journeyControlsHtml}</div>` : '') +
-            `<div class="popup-place-links">${websiteLinkHtml}${streetViewLinkHtml}</div>` +
+            `<div class="popup-place-links">${isArea ? '' : '<a class="popup-shop-page-link" href="#" hidden>Shop page</a>'}${websiteLinkHtml}${streetViewLinkHtml}</div>` +
             personalControlsHtml +
             popupStrainsHtml +
             dbMenuLinks +
@@ -7439,6 +7594,7 @@
             openMobileShopSheet(i);
             updateControlsSummary();
             syncItineraryActionButtons();
+            syncMapTarget();
             if (isCoffeeShop) {
               refreshPopupStrainsForLocation(i);
             }
@@ -7863,7 +8019,10 @@
 
     function focusInitialMapViewport() {
       if (!map || !markers.length) return;
-      if (initialViewportRestored && !hasExplorerFocus()) {
+      // A shop opened by its link frames itself; framing the city here would pull the map away from it.
+      const showingLinkedShop = Boolean(spotlightShopId) &&
+        locations.some(loc => String(loc && loc.db_shop_id || '') === spotlightShopId);
+      if (showingLinkedShop || (initialViewportRestored && (sessionViewRestored || !hasExplorerFocus()))) {
         initialCameraSettled = true;
         waitForInitialMapTiles();
         return;
@@ -7956,6 +8115,65 @@
       return true;
     }
 
+    function getTargetIndex() {
+      return targetRef ? findJourneyLocationIndexByRef(targetRef) : null;
+    }
+
+    /** Places that stay on the map whatever the filters say: the target and a shop opened by its link. */
+    function keptMapIndexes() {
+      const kept = new Set();
+      const target = getTargetIndex();
+      if (target !== null) kept.add(target);
+      if (spotlightShopId) {
+        const index = locations.findIndex(loc => String(loc && loc.db_shop_id || '') === spotlightShopId);
+        if (index >= 0) kept.add(index);
+      }
+      return kept;
+    }
+
+    /** Head for a shop. It stays the target through searches, filters and reloads until dismissed. */
+    function setMapTarget(index) {
+      const loc = Number.isInteger(index) ? locations[index] : null;
+      const ref = loc ? getJourneyLocationRef(loc, index) : '';
+      if (ref === targetRef) return;
+      targetRef = ref;
+      persistOuting();
+      updateMarkers();
+      syncMapTarget();
+      setRouteStatus(loc ? `${loc.name} is your target.` : 'Target dismissed.', 'good');
+    }
+
+    /** Keep the target's label on the map, its marker and the shop card's button in step. */
+    function syncMapTarget() {
+      const target = getTargetIndex();
+      const loc = target === null ? null : locations[target];
+      const host = document.getElementById('map-target');
+      if (host) {
+        const wasHidden = host.hidden;
+        host.hidden = !loc;
+        if (loc) {
+          const away = lastPosition ? formatDistanceMeters(haversineDistance(lastPosition, loc.coords)) : '';
+          const name = loc.name || 'Your target';
+          document.getElementById('map-target-name').textContent = name;
+          document.getElementById('map-target-distance').textContent = away ? ` · ${away}` : '';
+          document.getElementById('map-target-open').setAttribute('aria-label', `Show your target, ${name}${away ? `, ${away} away` : ''}`);
+          document.getElementById('map-target-clear').setAttribute('aria-label', `Dismiss your target, ${name}`);
+        } else if (!wasHidden && host.contains(document.activeElement)) {
+          document.getElementById('toggle-controls')?.focus();
+        }
+      }
+      document.querySelectorAll('.popup-target-btn').forEach(btn => {
+        const isTarget = target !== null && Number(btn.getAttribute('data-index')) === target;
+        btn.textContent = isTarget ? 'Remove target' : 'Set as target';
+        btn.setAttribute('aria-pressed', String(isTarget));
+      });
+      markers.forEach((marker, index) => {
+        const icon = marker && marker.getElement && marker.getElement();
+        if (icon) icon.classList.toggle('is-target', index === target);
+      });
+      if (markerLayoutController) markerLayoutController.schedule();
+    }
+
     function refreshSelectedMarkerIcons() {
       markers.forEach((marker, markerIndex) => {
         const loc = locations[markerIndex];
@@ -7967,15 +8185,14 @@
     function toggleFavouriteDestination(index) {
       const safeIndex = Number.isInteger(index) ? index : parseInt(index, 10);
       if (!Number.isInteger(safeIndex) || !locations[safeIndex]) return false;
+      syncSavedShopFavorites();
       const idx = favorites.indexOf(safeIndex);
       if (idx > -1) {
         favorites.splice(idx, 1);
-      } else if (favorites.length < 10) {
-        favorites.push(safeIndex);
       } else {
-        setRouteStatus('Maximum of 10 Saved shops reached. Remove one before saving another.', 'warn');
-        return false;
+        favorites.push(safeIndex);
       }
+      saveMapShop(safeIndex, favorites.includes(safeIndex));
       writeLocationPreference(locations[safeIndex], { favorite: favorites.includes(safeIndex) });
       persistLegacyFavorites();
       updateDestinationDropdown();
@@ -8136,8 +8353,36 @@
       syncActiveStrainShelfButton();
     }
 
+    /** The filters as text, so two states can be compared; opening a shop doesn't count as a change. */
+    function mapFiltersKey() {
+      return serialiseMapFilterState({ ...captureMapFilterState(), selectedDestination: null, nearbyExploreActive: false });
+    }
+
+    /** Clear filters turns into Undo, until the filters change again. */
+    function syncClearFiltersButton() {
+      const button = document.getElementById('clear-map-filters');
+      if (!button) return;
+      if (clearedMapFilters && clearedMapFilters.key !== mapFiltersKey()) clearedMapFilters = null;
+      button.textContent = clearedMapFilters ? 'Undo clear' : 'Clear filters';
+      button.setAttribute('aria-label', clearedMapFilters ? 'Undo clearing the filters' : 'Clear all filters');
+    }
+
+    async function undoClearMapFilters() {
+      const cleared = clearedMapFilters;
+      clearedMapFilters = null;
+      if (!cleared) return;
+      mapSearchEntityKind = cleared.entityKind;
+      await restoreMapFilterState(cleared.state, { preserveViewport: true });
+      syncClearFiltersButton();
+      setRouteStatus('Your filters are back.', 'good');
+      schedulePersistMapSession();
+    }
+
     function resetMapFilters(options = {}) {
+      const cleared = { state: captureMapFilterState(), entityKind: mapSearchEntityKind };
+      const filtersBefore = mapFiltersKey();
       const previousView = map ? { center: map.getCenter(), zoom: map.getZoom() } : null;
+      spotlightShopId = '';
       ++globalSearchResolveRequestId;
       if (globalSearchStrainTimer !== null) window.clearTimeout(globalSearchStrainTimer);
       globalSearchStrainTimer = null;
@@ -8181,6 +8426,9 @@
       refreshDestinationCards();
       updateControlsSummary();
       syncClearSelectionToggle();
+      const filtersAfter = mapFiltersKey();
+      clearedMapFilters = !options.silent && filtersAfter !== filtersBefore ? { ...cleared, key: filtersAfter } : null;
+      syncClearFiltersButton();
       if (!options.silent) {
         setRouteStatus('Filters cleared. Showing coffeeshops in your current map view.', 'good');
       }
@@ -8200,6 +8448,7 @@
         MAP_FOCUS_SHOPS_STORAGE_KEY,
         MAP_SESSION_STORAGE_KEY,
         MAP_VIEW_STORAGE_KEY,
+        MAP_OUTING_STORAGE_KEY,
         'budfinder_explorer_selected_shops',
         'budfinder_database_navigation_state',
         'budfinder_custom_price_benchmark_v1'
@@ -8223,6 +8472,9 @@
       recentDestinationKeys = [];
       shelfStrainNames = [];
       savedJourneys = [];
+      journeyPlanner = { start: null, stops: [] };
+      clearedRoute = null;
+      targetRef = '';
       try { localStorage.removeItem('budfinder_skunkworks_v1'); } catch (_err) { /* Storage may be unavailable. */ }
       stopLocationTracking();
 
@@ -8241,7 +8493,7 @@
       updateMarkers();
       updateControlsSummary();
       setSavedDataConfirmationVisible(false);
-      setRouteStatus('Saved shops, ratings, visit notes, recent places, and saved strains were cleared.', 'good');
+      setRouteStatus('Saved shops, ratings, visit notes, recent places, saved strains and your route were cleared.', 'good');
     }
 
     function setSavedDataConfirmationVisible(confirming) {
@@ -8256,7 +8508,7 @@
       if (note) {
         note.textContent = confirming
           ? 'Confirm below to clear saved local map data.'
-          : 'Saved shops, recent places, ratings, visit notes, and saved strains stay on this device.';
+          : 'Saved shops, recent places, ratings, visit notes, saved strains and your route stay on this device.';
       }
     }
 
@@ -8338,6 +8590,7 @@
       const movedDistance = previousPosition ? haversineDistance(previousPosition, nextPosition) : Infinity;
       const movedSinceRoute = lastRoutePosition ? haversineDistance(lastRoutePosition, nextPosition) : Infinity;
       const movedEnough = !previousPosition || movedDistance > 10;
+      noteGpsHeading(position.coords);
       updateMeLocationMarker(nextPosition, position.coords.accuracy);
       lastPosition = nextPosition;
       syncLocationControlUi();
@@ -8388,6 +8641,7 @@
       }
       geolocationWatchId = null;
       locationRequestInFlight = null;
+      stopHeadingTracking();
       if (options.forget !== false) locationTrackingWanted = false;
       syncLocationControlUi();
       schedulePersistMapSession();
@@ -8400,6 +8654,7 @@
         return Promise.reject(new Error('Geolocation not supported'));
       }
 
+      startHeadingTracking();
       if (locationRequestInFlight) return locationRequestInFlight;
 
       if (options.remember !== false) {
@@ -9479,7 +9734,6 @@
 
     function updateStrainSpotlight() {
       const card = document.getElementById('strain-spotlight-card');
-      const mediaEl = document.getElementById('strain-spotlight-media');
       const nameEl = document.getElementById('strain-spotlight-name');
       const summaryEl = document.getElementById('strain-spotlight-summary');
       const typeEl = document.getElementById('strain-spotlight-type');
@@ -9489,11 +9743,10 @@
       const cityEl = document.getElementById('strain-spotlight-city');
       const topShopsEl = document.getElementById('strain-spotlight-top-shops');
       const priceGuideLink = document.getElementById('strain-price-guide-link');
-      if (!card || !mediaEl || !nameEl || !summaryEl || !typeEl || !priceEl || !countEl || !notesEl || !cityEl || !topShopsEl) return;
+      if (!card || !nameEl || !summaryEl || !typeEl || !priceEl || !countEl || !notesEl || !cityEl || !topShopsEl) return;
 
       const activeName = offeringAttributeFilterKind ? '' : getCanonicalStrainName(strainFilterText);
       if (!activeName) {
-      mediaEl.innerHTML = '<div class="strain-spotlight-fallback">Pick a strain to open its profile.</div>';
       nameEl.textContent = 'No strain selected';
       summaryEl.textContent = 'Choose a strain to see map matches. For average prices and full listings, open Menus & prices.';
         typeEl.textContent = 'Type loads after search';
@@ -9509,16 +9762,7 @@
         return;
       }
 
-      if (!strainImageMapReady && !strainImageMapPromise) {
-        ensureStrainImageMap().then(() => {
-          if (normaliseText(strainFilterText) === normaliseText(activeName)) {
-            updateStrainSpotlight();
-          }
-        });
-      }
-
       const market = getStrainMarketInfo(activeName);
-      mediaEl.innerHTML = getStrainSpotlightMediaHtml(activeName);
       nameEl.textContent = activeName;
       summaryEl.textContent = market.cheapestShopLine
         ? `${market.bestCityCopy}. Cheapest visible price signal at ${market.cheapestShopLine}.`
@@ -9585,6 +9829,7 @@
       syncActiveStrainShelfButton();
       syncPriceMenusLinks();
       syncClearSelectionToggle();
+      syncClearFiltersButton();
       syncMapActionDock();
       syncSkunkworksButton();
       const searchSummary = updateMapSearchArea();
@@ -9777,7 +10022,7 @@
         submitMapSearch({ name: event.currentTarget.dataset.correction });
       });
       document.getElementById('map-include-menu-dates')?.addEventListener('click', () => {
-        setSharedMenuFilters({ ...sharedMenuFilters, age: '' });
+        setSharedMenuFilters({ ...sharedMenuFilters, age: '' }, { showMatches: true });
         document.getElementById('destination-search').focus({ preventScroll: true });
       });
       const suggestionList = document.getElementById('global-search-suggestions');
@@ -10200,7 +10445,7 @@
     ];
 
     function getAvailableJourneyLandmarks() {
-      const activeCity = normaliseText(getActiveLocationLabel(''));
+      const activeCity = normaliseText(sharedMenuFilters.city || currentMapSearchCity() || getActiveLocationLabel(''));
       return JOURNEY_START_LANDMARKS.filter(point => (
         !activeCity || normaliseText(point.city) === activeCity
       ));
@@ -10259,6 +10504,10 @@
 
     function getJourneyStartPoint() {
       const start = journeyPlanner.start || {};
+      if (start.type === 'position' && Array.isArray(start.coords) && start.coords.length === 2 &&
+          start.coords.every(Number.isFinite) && Math.abs(start.coords[0]) <= 90 && Math.abs(start.coords[1]) <= 180) {
+        return { type: 'position', label: 'My starting point', coords: start.coords };
+      }
       if (start.type === 'location') {
         const index = findJourneyLocationIndexByRef(start.ref);
         if (index !== null && locations[index]) {
@@ -10302,6 +10551,7 @@
           seen.add(stableRef);
           return {
             ref: stableRef,
+            ...(stop.grower ? { grower: String(stop.grower).trim().slice(0, 100) } : {}),
             strains: isCoffeeShopLocation(locations[index])
               ? normaliseShelfStrainNames(Array.isArray(stop.strains) ? stop.strains : []).slice(0, 12)
               : []
@@ -10340,10 +10590,12 @@
     }
 
     function getJourneyLocationOptions() {
+      const city = normaliseText(sharedMenuFilters.city || currentMapSearchCity() || getActiveLocationLabel(''));
       return locations
         .map((loc, index) => ({ loc, index }))
         .filter(item => item.loc && Array.isArray(item.loc.coords) && !isClosedLocation(item.loc))
-        .sort((a, b) => compareStringsAlpha(a.loc.name, b.loc.name) || compareStringsAlpha(getJourneyLocationTypeLabel(a.loc), getJourneyLocationTypeLabel(b.loc)));
+        .sort((a, b) => Number(normaliseText(b.loc.city) === city) - Number(normaliseText(a.loc.city) === city) ||
+          compareStringsAlpha(a.loc.name, b.loc.name) || compareStringsAlpha(getJourneyLocationTypeLabel(a.loc), getJourneyLocationTypeLabel(b.loc)));
     }
 
     function setJourneyStatus(message, tone = '') {
@@ -10356,6 +10608,7 @@
 
     function journeySelectValueForStart(start) {
       if (!start) return '';
+      if (start.type === 'position') return 'position';
       if (start.type !== 'location') return start.id ? `landmark:${start.id}` : '';
       return start.ref ? `locref:${encodeURIComponent(start.ref)}` : '';
     }
@@ -10387,6 +10640,7 @@
     function readJourneyPointValue(value) {
       const raw = (value || '').toString();
       if (!raw) return null;
+      if (raw === 'position' && journeyPlanner.start?.type === 'position') return journeyPlanner.start;
       if (raw.startsWith('landmark:')) {
         const id = raw.slice(9);
         return getAvailableJourneyLandmarks().some(point => point.id === id)
@@ -10419,19 +10673,29 @@
       startPlaceholder.value = '';
       startPlaceholder.textContent = 'Choose a start point...';
       startSelect.appendChild(startPlaceholder);
-      getAvailableJourneyLandmarks().forEach(point => {
+      const query = normaliseText(document.getElementById('journey-place-search')?.value || '');
+      if (journeyPlanner.start?.type === 'position') {
+        const positionOption = document.createElement('option');
+        positionOption.value = 'position';
+        positionOption.textContent = 'My starting point';
+        startSelect.appendChild(positionOption);
+      }
+      getAvailableJourneyLandmarks().filter(point => !query || normaliseText(point.name).includes(query) ||
+        journeyPlanner.start?.id === point.id).forEach(point => {
         const opt = document.createElement('option');
         opt.value = `landmark:${point.id}`;
         opt.textContent = point.name;
         startSelect.appendChild(opt);
       });
       const journeyOptions = getJourneyLocationOptions();
+      const matchingOptions = journeyOptions.filter(({ loc }) =>
+        !query || normaliseText(`${loc.name} ${loc.city || ''}`).includes(query));
       const progressiveStartOptions = journeyOptions
         .filter(({ loc, index }) => {
           const ref = getJourneyLocationRef(loc, index);
           return journeyPlanner.start && journeyPlanner.start.ref === ref;
         })
-        .concat(journeyOptions.slice(0, 12))
+        .concat(matchingOptions.slice(0, query ? 50 : 12))
         .filter((item, itemIndex, items) => items.findIndex(candidate => candidate.index === item.index) === itemIndex);
       progressiveStartOptions.forEach(({ loc, index }) => {
         const ref = getJourneyLocationRef(loc, index);
@@ -10453,8 +10717,8 @@
       placeholder.textContent = 'Choose a mapped place...';
       stopSelect.appendChild(placeholder);
       const progressiveStopOptions = journeyOptions
-        .filter(({ loc, index }) => journeyPlanner.stops.some(stop => stop.ref === getJourneyLocationRef(loc, index)))
-        .concat(journeyOptions.slice(0, 12))
+        .filter(({ loc, index }) => previousStopValue === journeySelectValueForLocation(loc, index))
+        .concat(matchingOptions.slice(0, query ? 50 : 12))
         .filter((item, itemIndex, items) => items.findIndex(candidate => candidate.index === item.index) === itemIndex);
       progressiveStopOptions.forEach(({ loc, index }) => {
         const ref = getJourneyLocationRef(loc, index);
@@ -10508,7 +10772,13 @@
       if (!strains.length) return getShopAverageSpend(loc);
       return strains.reduce((sum, strain) => {
         const detail = getPopupStrainDetail(loc, strain);
-        const amount = priceAmountFromEntries(detail && detail.priceEntries);
+        const entries = stop.grower
+          ? (activeOfferingsRows || []).filter(row => String(row.shop_id) === String(loc.db_shop_id) &&
+              normaliseText(row.strain_name_normalised || row.strain_name) === normaliseText(strain) &&
+              normaliseText(row.grower) === normaliseText(stop.grower) && !isLeftOutOfComparisons(row))
+            .map(getOfferingPriceEntry).filter(Boolean)
+          : detail && detail.priceEntries;
+        const amount = priceAmountFromEntries(entries);
         return sum + (Number.isFinite(amount) ? amount : getShopAverageSpend(loc));
       }, 0);
     }
@@ -10690,7 +10960,8 @@
           loc.city || getActiveLocationLabel(),
           display.label,
           selected.length ? `${selected.length} selected strain${selected.length === 1 ? '' : 's'}` : '',
-          spendLabel ? `${spendLabel} estimated spend` : ''
+          stop.grower ? `Grower ${stop.grower}` : '',
+          spendLabel ? `${spendLabel} estimate · ${selected.length ? '1g per selected strain' : '1g at this menu’s average'}` : ''
         ].filter(Boolean);
         const strainOptions = strains
           .filter(name => !selected.some(entry => normaliseText(entry) === normaliseText(name)))
@@ -10962,6 +11233,23 @@
       return true;
     }
 
+    function syncClearRouteButton() {
+      const button = document.getElementById('journey-clear-btn');
+      if (!button) return;
+      const hasRoute = Boolean(journeyPlanner.start || journeyPlanner.stops.length);
+      if (hasRoute) clearedRoute = null;
+      button.hidden = !hasRoute && !clearedRoute;
+      button.textContent = clearedRoute ? 'Undo clear route' : 'Clear route';
+    }
+
+    function clearOrRestoreRoute() {
+      const restored = clearedRoute;
+      clearedRoute = restored ? null : journeyPlanner;
+      journeyPlanner = restored || { start: null, stops: [] };
+      renderJourneyPlanner({ fit: Boolean(restored) });
+      setJourneyStatus(restored ? 'Your route is back.' : 'Route cleared.', 'good');
+    }
+
     function renderJourneyPlanner(options = {}) {
       journeyPlanner.stops = normaliseJourneyStops(journeyPlanner.stops);
       renderJourneySelects();
@@ -10974,8 +11262,10 @@
         setJourneyStatus('Route distance is measured as the crow flies between each stop.', 'good');
       }
       syncItineraryActionButtons();
+      syncClearRouteButton();
       refreshDestinationCards();
       updateControlsSummary();
+      persistOuting();
     }
 
     function removeJourneyStopAtIndex(stopIndex, options = {}) {
@@ -10995,7 +11285,13 @@
         setJourneyStatus(`${locations[index].name} is already in this route.`, 'warn');
         return false;
       }
-      journeyPlanner.stops.push({ ref, strains: [] });
+      const activeName = offeringAttributeFilterKind ? '' : getCanonicalStrainName(strainFilterText);
+      const matchedName = activeName && getPopupStrainsForLocation(locations[index]).find(name =>
+        normaliseText(name) === normaliseText(activeName));
+      journeyPlanner.stops.push({
+        ref, strains: matchedName ? [matchedName] : [],
+        ...(matchedName && sharedMenuFilters.grower ? { grower: sharedMenuFilters.grower } : {})
+      });
       openRouteTools();
       setJourneyStatus(`${locations[index].name} added to your route.`, 'good');
       renderJourneyPlanner({ fit: true });
@@ -11099,7 +11395,9 @@
           const distanceMeters = originInfo && originInfo.coords
             ? haversineDistance(originInfo.coords, loc.coords)
             : null;
-          const etaLabel = formatCompactDuration(estimateTravelSecondsForMode(distanceMeters, mode));
+          const travelSeconds = estimateTravelSecondsForMode(distanceMeters, mode);
+          const etaLabel = formatCompactDuration(travelSeconds);
+          const open = openStatusForLocation(loc, Number.isFinite(travelSeconds) ? travelSeconds / 60 : 0);
           const priceLabel = getMarkerPriceLabel(loc);
           const rating = Number.isFinite(loc.rating) ? Math.max(0, Math.min(5, Math.round(loc.rating))) : 0;
           const shopId = String(loc.db_shop_id || '');
@@ -11125,6 +11423,8 @@
             distanceMeters,
             distText: Number.isFinite(distanceMeters) ? formatDistanceMeters(distanceMeters) : '',
             etaLabel,
+            open,
+            openRank: open ? open.rank : 1,
             travelModeLabel: modeLabel,
             isFav: favorites.includes(index),
             isCheapest: isLocationCheapestForActiveStrain(loc),
@@ -11172,12 +11472,14 @@
         const byClosest = compareOptionalNumbersAsc(a.distanceMeters, b.distanceMeters);
         const byPrice = compareOptionalNumbersAsc(a.priceAmount, b.priceAmount);
         const byRating = b.rating - a.rating;
+        // Near me is time-aware: shops open when you would get there come first, closed ones last.
+        const byOpen = isTimeAwareNearby() ? a.openRank - b.openRank : 0;
 
         if (sortMode === 'cheapest') {
           return byCheapest || byPrice || byClosest || byFavourite || alpha;
         }
         if (sortMode === 'closest') {
-          return byClosest || byCheapest || byFavourite || byRating || alpha;
+          return byOpen || byClosest || byCheapest || byFavourite || byRating || alpha;
         }
         if (sortMode === 'best-rated') {
           return byRating || byFavourite || byCheapest || byClosest || alpha;
@@ -11189,8 +11491,14 @@
         if (strainFilterText) {
           return byCheapest || byPrice || byFavourite || byClosest || byRating || alpha;
         }
-        return byFavourite || byClosest || byRating || alpha;
+        if (byOpen) return byOpen;
+        return isTimeAwareNearby() ? (byClosest || byFavourite || byRating || alpha) : (byFavourite || byClosest || byRating || alpha);
       });
+    }
+
+    function isTimeAwareNearby() {
+      const sortMode = getDestinationSortMode();
+      return nearbyExploreActive && !strainFilterText && sortMode !== 'cheapest' && sortMode !== 'alphabetical' && sortMode !== 'best-rated';
     }
 
     function renderDestinationCards(items) {
@@ -11232,7 +11540,9 @@
 
       statusEl.textContent = activeName
         ? `${displayItems.length} visible Destination${displayItems.length === 1 ? '' : 's'} carrying ${activeName}, sorted by ${getDestinationSortLabel()}.`
-        : `${displayItems.length} possible Destination${displayItems.length === 1 ? '' : 's'}, sorted by ${getDestinationSortLabel()}.`;
+        : isTimeAwareNearby()
+          ? `${displayItems.length} possible Destination${displayItems.length === 1 ? '' : 's'}: open when you'd get there first, then nearest. Hours are in Dutch time.`
+          : `${displayItems.length} possible Destination${displayItems.length === 1 ? '' : 's'}, sorted by ${getDestinationSortLabel()}.`;
       listEl.innerHTML = displayItems.map(item => {
         const whyReasons = buildDestinationWhyReasons(item, activeName);
         const matchNames = activeName
@@ -11258,8 +11568,7 @@
         const detailBadges = [
           `<span class="destination-card-badge ${priceKnown ? 'is-deal' : 'is-confidence-unknown'}">${priceKnown ? 'Price known' : 'Price unknown'}</span>`,
           item.freshnessLabel ? `<span class="destination-card-badge is-freshness-${escapeHtmlAttr(item.freshnessTone)}">${escapeHtml(item.freshnessLabel)}</span>` : '<span class="destination-card-badge is-confidence-unknown">Unknown</span>',
-          item.confidence && item.confidence.label ? `<span class="destination-card-badge is-confidence-${escapeHtmlAttr(item.confidence.tone)}">${escapeHtml(item.confidence.label)}</span>` : '<span class="destination-card-badge is-confidence-unknown">Possible match</span>',
-          '<span class="destination-card-badge is-confidence-low">Check before travelling</span>'
+          item.confidence && item.confidence.label ? `<span class="destination-card-badge is-confidence-${escapeHtmlAttr(item.confidence.tone)}">${escapeHtml(item.confidence.label)}</span>` : '<span class="destination-card-badge is-confidence-unknown">Possible match</span>'
         ];
         const detailBits = [
           priceLabel ? `<span>Price signal: <strong>${escapeHtml(priceLabel)}</strong></span>` : '',
@@ -11291,12 +11600,13 @@
               `<span class="destination-card-main">` +
                 `<span class="destination-card-copy">` +
                   `<span class="destination-card-name">${escapeHtml(item.name)}</span>` +
+                  (item.open ? `<span class="destination-card-open is-${escapeHtmlAttr(item.open.state)}">${escapeHtml(item.open.label)}</span>` : '') +
                   `<span class="destination-card-city">${escapeHtml(compactMeta)}</span>` +
                 `</span>` +
                 `<span class="destination-card-badge is-selected">${escapeHtml(matchLabel)}</span>` +
               `</span>` +
               `<span class="destination-card-matches">${matchesHtml}</span>` +
-              `<span class="destination-card-why"><strong>Recommended because:</strong><span>${escapeHtml(recommendedLine)}</span></span>` +
+              `<span class="destination-card-why"><span>${escapeHtml(recommendedLine)}</span></span>` +
             `</div>` +
             `<button type="button" class="destination-card-action is-primary" data-card-action="route" data-card-index="${item.index}">${item.isSelected ? 'Current Destination' : 'Set as Destination'}</button>` +
             `<details class="destination-card-details">` +
@@ -11364,12 +11674,7 @@
       if (offeringAttributeFilterKind === 'legal') {
         return 'Lists a Legal-project product; check the current menu before travelling.';
       }
-      if (activeName) {
-        return `Menu listings for ${activeName}.`;
-      }
-      if ((locationSearchText || '').trim()) {
-        return `Matches your search for "${locationSearchText}".`;
-      }
+      if (activeName) return ''; // the card's price already answers the search
       if (item.savedMatches && item.savedMatches.length) {
         return `Matches ${item.savedMatches.slice(0, 2).join(', ')} from saved strains.`;
       }
@@ -11379,7 +11684,7 @@
       if (item.priceInsight && item.priceInsight.tone === 'deal') {
         return item.priceInsight.text || 'Useful price signal where data is available.';
       }
-      return 'Useful visible stop from the current map filters.';
+      return '';
     }
 
     function bestMatchPageSize() {
@@ -11419,9 +11724,12 @@
       const displayItems = relevantItems.slice(0, Math.max(pageSize, bestMatchReveal.count));
       const remaining = relevantItems.length - displayItems.length;
       const baseSummary = city ? `${relevantItems.length} match${relevantItems.length === 1 ? '' : 'es'} in ${city}.` : getBestMatchSummary(coffeeItems);
-      summaryEl.textContent = relevantItems.length > displayItems.length
+      const timeNote = isTimeAwareNearby() && (!order || !['freshest', 'cheapest'].includes(order.value))
+        ? ' Open when you\'d get there first (Dutch time).'
+        : '';
+      summaryEl.textContent = (relevantItems.length > displayItems.length
         ? `${baseSummary} Showing ${displayItems.length} ${order && order.value === 'freshest' ? 'in date order' : 'best matches'}.`
-        : baseSummary;
+        : baseSummary) + timeNote;
 
       if (!hasBestMatchContext()) {
         listEl.innerHTML = '<p class="best-match-empty">Search for a strain, shop, or area to see suggested stops.</p>';
@@ -11433,10 +11741,13 @@
         return;
       }
 
+      // The city only helps when results span several; generic price labels ("Prices in menu") add nothing.
+      const resultCities = new Set(displayItems.map(item => item.city || ''));
       listEl.innerHTML = displayItems.map(item => {
         const loc = locations[item.index] || {};
-        const locationLabel = item.city || inferCityFromCsvPath(currentCsvPath) || '';
-        const priceLabel = item.priceLabel || (item.priceInsight && item.priceInsight.label) || '';
+        const locationLabel = resultCities.size > 1 ? (item.city || inferCityFromCsvPath(currentCsvPath) || '') : '';
+        const insightLabel = item.priceInsight && item.priceInsight.tone === 'deal' ? item.priceInsight.label : '';
+        const priceLabel = item.priceLabel || insightLabel || '';
         const freshnessLabel = item.freshnessLabel || '';
         const distanceLabel = item.etaLabel || item.distText || '';
         const reason = buildBestMatchReason(item);
@@ -11464,7 +11775,8 @@
               `<div class="best-match-main">` +
                 // The name opens the shop; the whole card does the same on click.
                 `<button type="button" class="best-match-action best-match-name" data-best-match-action="details" data-best-match-index="${item.index}" aria-label="Show ${escapeHtmlAttr(item.name)} on the map">${escapeHtml(item.name)}</button>` +
-                `<span class="best-match-reason">${escapeHtml(reason)}</span>` +
+                (item.open ? `<span class="best-match-open is-${escapeHtmlAttr(item.open.state)}">${escapeHtml(item.open.label)}</span>` : '') +
+                (reason ? `<span class="best-match-reason">${escapeHtml(reason)}</span>` : '') +
                 (savedSummary ? `<span class="best-match-saved">${escapeHtml(savedSummary)}</span>` : '') +
                 (badges ? `<span class="best-match-meta">${badges}</span>` : '') +
               `</div>` +
@@ -11516,9 +11828,10 @@
       destSelect.appendChild(placeholder);
 
       const progressiveItems = items.slice();
-      if (previousSelection !== null && !progressiveItems.some(item => item.index === previousSelection)) {
-        const selectedItem = items.find(item => item.index === previousSelection);
-        if (selectedItem) progressiveItems.push(selectedItem);
+      if (previousSelection !== null && keptMapIndexes().has(previousSelection) &&
+          !progressiveItems.some(item => item.index === previousSelection)) {
+        const { name, city } = locations[previousSelection];
+        progressiveItems.push({ index: previousSelection, name, city });
       }
 
       progressiveItems.forEach(item => {
@@ -11561,6 +11874,7 @@
       } else if (distanceDiv) {
         distanceDiv.textContent = '--';
       }
+      syncMapTarget();
       updateControlsSummary();
     }
 
@@ -11635,6 +11949,7 @@
       let activePopupWasHidden = false;
       const markerVisibility = locations.map((loc, index) => shouldShowMarkerOnMap(loc, index));
       const visibleMarkerCount = markerVisibility.filter(Boolean).length;
+      const kept = keptMapIndexes();
       const scopeSummary = document.getElementById('map-scope-summary');
       if (scopeSummary) scopeSummary.textContent = `${visibleMarkerCount} matching places · ${sharedMenuFilters.city || 'Netherlands'}`;
       const searchScope = document.getElementById('explore-search-scope');
@@ -11653,7 +11968,7 @@
         showMarkerPriceLabels ? 'labels' : 'no-labels'
       ].join('|');
       locations.forEach((loc, i) => {
-        const visible = markerVisibility[i];
+        const visible = markerVisibility[i] || kept.has(i);
         const marker = markers[i];
         if (!marker) return;
 
@@ -11688,7 +12003,7 @@
         activePopupLocationIndex = null;
       }
       if (journeyLayerGroup) updateJourneyMapOverlay(getJourneyMetrics());
-      if (markerLayoutController) markerLayoutController.schedule();
+      syncMapTarget();
       updateMapSearchArea();
     }
 
@@ -11715,6 +12030,21 @@
 
       if (e.target.closest('[data-journey-clear-start]')) {
         clearJourneyStart();
+        return;
+      }
+
+      const targetBtn = e.target.closest('.popup-target-btn');
+      if (targetBtn) {
+        const i = parseInt(targetBtn.getAttribute('data-index'), 10);
+        if (isNaN(i) || !locations[i]) return;
+        setMapTarget(getTargetIndex() === i ? null : i);
+        return;
+      }
+
+      // Setting off with Directions makes that shop the target, ready for coming back.
+      const directionsLink = e.target.closest('[data-target-index]');
+      if (directionsLink) {
+        setMapTarget(parseInt(directionsLink.getAttribute('data-target-index'), 10));
         return;
       }
 
@@ -11772,25 +12102,7 @@
 
       if (e.target.classList.contains('fav-btn')) {
         const i = parseInt(e.target.getAttribute('data-index'));
-        const idx = favorites.indexOf(i);
-
-        if (idx > -1) {
-          favorites.splice(idx, 1);
-        } else if (favorites.length < 10) {
-          favorites.push(i);
-        } else {
-          setRouteStatus('Maximum of 10 Saved shops reached. Remove one before adding another.', 'warn');
-          return;
-        }
-
-        writeLocationPreference(locations[i], { favorite: favorites.includes(i) });
-        persistLegacyFavorites();
-        updateDestinationDropdown();
-        updateControlsSummary();
-
-        e.target.textContent = favorites.includes(i)
-          ? 'Remove saved shop'
-          : 'Save shop';
+        if (toggleFavouriteDestination(i)) syncPopupPersonalState(i);
       }
     });
 
@@ -11936,6 +12248,18 @@
         window.location.href = 'index.html#how-it-works';
       });
     }
+
+    document.getElementById('journey-place-search')?.addEventListener('input', renderJourneySelects);
+    document.getElementById('journey-use-location')?.addEventListener('click', async () => {
+      try {
+        const position = await requestUserLocation({ label: 'Finding your route start...', centerMap: false });
+        journeyPlanner.start = { type: 'position', coords: [position.coords.latitude, position.coords.longitude] };
+        renderJourneyPlanner({ fit: journeyPlanner.stops.length > 0 });
+        setJourneyStatus('Your location is set as the route start.', 'good');
+      } catch (error) {
+        setJourneyStatus(explainGeolocationError(error), 'bad');
+      }
+    });
 
     document.getElementById('journey-start-select').addEventListener('change', e => {
       journeyPlanner.start = readJourneyPointValue(e.target.value);
@@ -12141,9 +12465,12 @@
         isEligible: isActiveOfferingRowAvailable,
         getDateInfo: row => ({ value: getDisplayOfferingUpdatedAt(row), field: offeringFreshnessDateSource(row, { includeBatchFields: false }).field }),
         getShopDateInfo: getPopupMenuDateInfo,
-        compareAverage: (strain, price) => {
-          const result = getAveragePriceComparisonForEntries(strain, [{ amount: price, currency: '€', unit: 'g' }]);
-          const sample = strainAveragePricesByKey.get(normaliseText(strain))?.get('€|g');
+        compareAverage: (strain, price, row) => {
+          // A Cali listing is judged against other Cali listings.
+          const entry = { amount: price, currency: '€', unit: 'g', cali: Number(row && row.is_cali) === 1 || (row && row.is_cali) === true };
+          const result = getAveragePriceComparisonForEntries(strain, [entry]);
+          // Same key as getPriceCompareKey: currency|unit|cali-or-regular.
+          const sample = strainAveragePricesByKey.get(normaliseText(strain))?.get(`€|g|${entry.cali ? 'cali' : 'regular'}`);
           return result && sample ? { ...result, sampleSize: sample.count } : null;
         }
       });
@@ -12245,6 +12572,16 @@
     });
 
     window.addEventListener('storage', event => {
+      if (skunkApi && event.key === skunkApi.HEADING_CONE_KEY) {
+        refreshHeadingConeSetting();
+        return;
+      }
+      if (event.key === 'budfinder_explorer_selected_shops') {
+        syncSavedShopFavorites();
+        if (mobileShopState) syncPopupPersonalState(mobileShopState.index);
+        if (locations.length) { updateDestinationDropdown(); updateControlsSummary(); }
+        return;
+      }
       if (!skunkApi || !event.key) return;
       if (event.key === skunkApi.SITE_DEFAULTS_KEY) { refreshSiteDefaults(); return; }
       if (skunkApi.STRAIN_KEYS.includes(event.key)) shelfStrainNames = normaliseShelfStrainNames(loadStoredArray(STRAIN_SHELF_STORAGE_KEYS, []));
@@ -12532,7 +12869,11 @@
     document.getElementById('reset-filters-btn').addEventListener('click', () => {
       resetMapFilters();
     });
-    document.getElementById('clear-map-filters')?.addEventListener('click', () => resetMapFilters());
+    document.getElementById('clear-map-filters')?.addEventListener('click', () => {
+      if (clearedMapFilters) undoClearMapFilters();
+      else resetMapFilters();
+    });
+    document.getElementById('journey-clear-btn')?.addEventListener('click', clearOrRestoreRoute);
 
     document.getElementById('clear-saved-data-btn').addEventListener('click', () => {
       setSavedDataConfirmationVisible(true);
@@ -12639,7 +12980,15 @@
         .filter(Boolean).forEach(element => mapChromeObserver.observe(element));
     }
     window.addEventListener('orientationchange', () => scheduleViewportResync([0, 160, 420]));
-    window.addEventListener('pageshow', () => scheduleViewportResync([0, 120, 360]));
+    window.addEventListener('pageshow', () => {
+      scheduleViewportResync([0, 120, 360]);
+      if (locations.length) {
+        syncSavedShopFavorites();
+        if (mobileShopState) syncPopupPersonalState(mobileShopState.index);
+        updateDestinationDropdown();
+        updateMarkers();
+      }
+    });
     document.addEventListener('visibilitychange', () => {
       if (!document.hidden) {
         scheduleViewportResync([0, 120, 360]);
@@ -12674,6 +13023,7 @@
     scheduleViewportResync([160, 420]);
     const initialWorkflowIntent = new URLSearchParams(window.location.search || '').get('intent') || '';
     openSettingsFromHash();
+    loadShopHoursAndPages();
     bootstrapInitialCsvLoad().then(() => {
       if (locations.length) applyInitialWorkflowIntent(initialWorkflowIntent);
     });

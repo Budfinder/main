@@ -93,6 +93,15 @@ manifest mismatches still fail QA. The report never changes the data.
 
 The JSON export also writes `database/home_summary.json`. The homepage loads only this
 small aggregate; the full offerings dataset is reserved for map and menu exploration.
+Below the search, the homepage is a dashboard (`styles/budfinder-home-dashboard.css`):
+key figures, every city's typical price as ranked bars with the national typical
+price as a reference line (each row opens the city page, sortable by price or shops)
+beside `images/netherlands-engraved.svg` with a dot per city (size: shops; colour:
+below, about or above the national typical, with hatching for "above"). The dots are
+placed with the projection in the SVG's metadata, at the middle of each city's
+coffeeshops (`points` in `database/shop_pages.json`). Below come
+the most listed strains, harder-to-find strains, the price history chart, and how the
+figures work. The bars are decoration: every value is also written as text.
 Its headline "typical price" is `median_listing_price` (the middle per-gram price of
 all active listings), which matches what visitors see on menus; the older
 strain-weighted `average_strain_price` is kept as a fallback for earlier snapshots.
@@ -266,6 +275,27 @@ saved zoom is too wide; Amsterdam is the fallback for a new browser. Explicit ci
 and Show all cities links still take priority. Low-zoom legacy sessions cannot
 restore the world overview, and startup cannot overwrite the last useful camera.
 
+The map keeps an outing going. The route and the **target** (a shop pinned with
+**Set as target** or **Directions** on its card) are stored on the device under
+`budfinder_map_outing_v1` and survive reloads, other pages, new searches and city
+changes; opening a shop's card alone never changes the target. Search, filters and
+the view return too when the map reloads its own address, which phones do after
+another app has been in front. A link to one shop (**Open on map**) adds that shop
+to the current map instead of narrowing the map to it. Links that carry their own
+search, filters or several shops still replace the saved ones.
+
+**Clear filters** becomes **Undo clear** until the filters change again, and leaves
+the target and route alone. **Clear route** in the route panel can be undone too.
+Changing a menu filter keeps the current view; only Location moves the map.
+
+**Map experiments** on the Skunkworks page are off until a device turns them on.
+**Show which way I'm facing** (`budfinder_map_heading_cone`) adds a cone to the blue
+location dot. It follows the phone's compass while one is live, otherwise the GPS
+direction of travel (only while moving faster than 0.5 m/s, kept for a minute).
+The map stays north-up. Android's absolute compass needs no permission; iPhones
+ask for motion access when **Locate me** is tapped, and can ask again on a later
+tap. Without either, there is no cone.
+
 The visible **Clear all filters** button clears search, strain/grower, menu and
 category filters and the selected destination, while retaining the camera and
 planned route stops. Pending search callbacks are invalidated so they cannot
@@ -382,8 +412,12 @@ browser, so `build_static_pages.py` writes plain HTML from the exported JSON:
 - `sitemap.xml` – the main pages plus every generated page.
 
 The pages use `styles/budfinder-static.css` and
-`images/budfinder-badge-v3-96.webp`, need no JavaScript, and link back into the
-map and Menus & prices. Shop exclusions match the homepage summary. **Export
+`images/budfinder-badge-v3-96.webp` and link back into the map and Menus &
+prices. They work without JavaScript; shop and city pages load only
+`scripts/budfinder-hours.js` to show "Open until 01:00" in Dutch time. The
+script also writes `database/shop_pages.json`, the path of every shop and city
+page, so home search suggestions, the map's shop panel and Menus & prices can
+link to them. Shop exclusions match the homepage summary. **Export
 JSON** in the admin, the automatic export after menu edits and scrapes, and
 `--export-json-only` all rebuild them;
 to rebuild by hand:
@@ -395,17 +429,42 @@ python3 scripts/check_release.py
 
 The script updates `coffeeshops/` and `strains/` in place: unchanged pages
 keep their dates, changed pages are overwritten, and pages for shops or
-strains that left the menus are deleted (so delete them on the server too, or
-let your upload tool mirror deletions). It never deletes and recreates the
+strains that left the menus are deleted. It never deletes and recreates the
 folders, because that made iCloud Drive leave empty "name 2" copies behind;
-empty leftover folders inside them are removed on each run. Upload both
-folders and `sitemap.xml` after the data snapshot. Include
-`database/release.json` with the generated files, then upload
-`database/manifest.json` last. The release records the snapshot timestamp,
-public counts and SHA-256 hashes of the generated pages, data and app assets.
-Rebuild after code edits so the release also describes the current scripts.
-After uploading, verify the public homepage data and sample city and strain pages with
+empty leftover folders inside them are removed on each run. Pages carry no
+export date, so a page only changes when its own menu or prices do: a refresh
+with one new menu touches a few dozen files, not every page.
+
+`database/release.json` records the snapshot timestamp, public counts and
+SHA-256 hashes of the generated pages, data, app assets and images.
+
+#### Publishing: one command
+
+```sh
+python3 scripts/upload_site.py            # rebuild, upload what changed, check live
+python3 scripts/upload_site.py --dry-run  # list what would be uploaded
+```
+
+It compares the local release with the live `database/release.json`, uploads
+only files whose hashes differ (assets, then data, then pages), deletes pages
+that are no longer built, and uploads `release.json` last, so an interrupted
+upload is finished by running it again. It then runs the live release check.
+Images loose in `images/` that no page, style, script or data file names (the
+full-size PNG a `.webp` was made from, an old hero) are left out, so source
+files can sit beside the images made from them. Subfolders such as `logos/`
+always upload. Connection details go in `upload_settings.ini` beside `index.html` (created on
+the first run; ignored by git and refused by the server). SFTP, FTPS and FTP
+work with what macOS already has. The password is asked for once and kept in
+the macOS Keychain (`--forget-password` clears it). To check by hand:
 `python3 scripts/check_release.py --url https://budfinder.org`.
+
+The admin's home page does the same with **Publish now** (step 3), shows how
+many files differ from the live site, and keeps the latest log at
+`/publish`. Its to-do list counts new menus, scraper errors, price checks,
+menus over a year old and shop-map gaps; the menu queue lists those menus
+oldest first. The admin restarts itself when a `.py` file changes (pass
+`--no-reload` to stop that) and refuses actions that come from other
+websites open in the same browser.
 The normal website checks also verify every recorded local release file.
 `404.html` is the branded
 not-found page used by `.htaccess`.
@@ -467,9 +526,17 @@ database; otherwise the next normal scrape picks up the new menu and its date.
 
 Opening hours come from coffeeshopdirect.com and were fetched once with
 `python3 scripts/fetch_opening_hours.py`, which writes
-`database/opening_hours.json`. Generated shop pages show them with the date
-they were checked and a "check before you go" note. Run it again only if you
-want to refresh them.
+`database/opening_hours.json`. Generated shop pages show them grouped
+("Daily 10:00–00:00") with the date they were checked and a "check before you
+go" note. `scripts/budfinder-hours.js` turns them into open now, closing soon
+or closed, in Dutch time, on shop and city pages, in Menus & prices and on the
+map. Near me puts shops open when you'd get there first, using the walking
+estimate. Run the fetch again only if you want to refresh the hours.
+
+Cali listings cost about twice as much, so typical prices and "below/above
+typical" leave them apart and compare Cali with Cali only. The admin export
+writes `median_cali_price` beside `median_listing_price` in
+`home_summary.json`.
 
 ### Files kept off the public site
 

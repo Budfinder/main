@@ -85,7 +85,7 @@ body .shop-menu-header .shop-menu-old-note {
 
 .shop-menu-stats {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
   gap: 8px;
   margin: 0;
 }
@@ -553,3 +553,148 @@ body .menu-row-signals > .price-comparison { padding: 0; font-size: 12px; font-w
 .price-comparison-copy p { margin: 0 0 8px; color: var(--muted); font-size: 13px; line-height: 1.6; }
 .price-comparison-copy p:first-child { color: var(--ink); }
 .price-comparison-copy p:last-child { margin-bottom: 0; }
+
+/* Strain results: price colour instead of a repeated label, Cali and legal-trial chips, open now. */
+.detail-listing-table .listing-price .listing-price-value.is-below { color: var(--accent-text, var(--accent, #2f8f5b)); }
+.detail-listing-table .listing-price .listing-price-value.is-above { color: var(--secondary-text, #b5651d); }
+.listing-chip {
+  display: inline-block;
+  margin: 2px 4px 0 0;
+  padding: 0 7px;
+  border: 1px solid var(--control-border, rgba(92, 107, 97, 0.2));
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  line-height: 18px;
+}
+.listing-chip.is-cali { color: var(--secondary-text, #b5651d); }
+.listing-chip.is-legal { color: var(--accent-text, var(--accent, #2f8f5b)); }
+.listing-open { display: block; font-size: 12px; font-weight: 700; }
+.listing-open.is-open { color: var(--accent-text, var(--accent, #2f8f5b)); }
+.listing-open.is-closing { color: var(--secondary-text, #b5651d); }
+.listing-open.is-closed { color: var(--control-muted, var(--muted)); font-weight: 400; }
+.shop-menu-hours summary .listing-open { display: inline; }
+.shop-menu-hours-summary { margin: 8px 0; font-weight: 700; }
+
+/* Key-figure tiles, as on the homepage dashboard: strain views lead with them, shop views use icons. */
+.menu-kpis {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 10px;
+  margin: 4px 0 2px;
+}
+
+.menu-kpi {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  padding: 12px 14px 14px;
+  border: 1px solid var(--menu-line, var(--panel-border));
+  border-radius: 14px;
+  background: var(--panel-alt);
+}
+
+.menu-kpi.is-feature {
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--panel-border, transparent));
+  background: linear-gradient(160deg, var(--accent-soft), var(--panel-alt) 72%);
+}
+
+.menu-kpi-icon {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  width: 38px;
+  height: auto;
+}
+
+.menu-kpi-label,
+.menu-kpi-value { padding-right: 42px; }
+
+.menu-kpi-label {
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.menu-kpi-value {
+  color: var(--ink);
+  font-size: clamp(22px, 2.4vw, 28px);
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.1;
+}
+
+.menu-kpi small {
+  margin-top: auto;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.35;
+}
+
+.shop-menu-stats > div.has-icon {
+  padding-right: 52px;
+  background-repeat: no-repeat;
+  background-position: right 10px top 10px;
+  background-size: 34px auto;
+}
+
+.shop-menu-stats > .icon-price { background-image: url("../images/key-figures/euro-price-tag.png"); }
+.shop-menu-stats > .icon-listings { background-image: url("../images/key-figures/menu-card.png"); }
+.shop-menu-stats > .icon-shops { background-image: url("../images/key-figures/shopfront.png"); }
+.shop-menu-stats > .icon-cheapest { background-image: url("../images/key-figures/coin-purse.png"); }
+
+/* The watch marks opening hours wherever they appear. */
+.shop-menu-hours > summary::before {
+  content: "";
+  flex: none;
+  width: 28px;
+  height: 28px;
+  margin-right: 6px;
+  background: url("../images/key-figures/pocket-watch.png") center / contain no-repeat;
+}
+
+/* A search that found nothing: the loupe over an empty map. */
+.empty.is-no-match::before {
+  content: "";
+  display: block;
+  width: min(220px, 70%);
+  aspect-ratio: 4 / 3;
+  margin: 0 auto 6px;
+  background: url("../images/nothing-found.webp") center / contain no-repeat;
+}
+
+.empty.is-no-match { text-align: center; justify-items: center; }
+
+.shop-menu-explain,
+details.strain-profile-statistics {
+  margin: 0;
+}
+
+.shop-menu-explain > summary,
+details.strain-profile-statistics > summary {
+  cursor: pointer;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.shop-menu-explain > summary:focus-visible,
+details.strain-profile-statistics > summary:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.shop-menu-explain .shop-menu-key { margin-top: 6px; }
+details.strain-profile-statistics[open] > summary { margin-bottom: 12px; }
+
+@media (max-width: 680px) {
+  .menu-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .menu-kpi { padding: 10px 12px; }
+  .menu-kpi.is-feature { grid-column: 1 / -1; order: -1; }
+  .menu-kpi-icon { width: 32px; }
+}

@@ -366,7 +366,7 @@
           <p>Reset filters and shop selections carried between the map and database. Change map category filters on the map itself.</p>
           <div class="site-settings-actions">
             <button id="site-reset-filters" class="site-settings-button" type="button">Reset saved map filters</button>
-            <a class="site-settings-link" href="map.html#settings">Open map filters</a>
+            <a class="site-settings-link" href="/map.html#settings">Open map filters</a>
           </div>
         </section>
 
@@ -374,8 +374,8 @@
           <h3 id="site-settings-data-title">Saved data</h3>
           <p>Choose a map area, browse nationwide menus or clear the data saved on this device.</p>
           <div class="site-settings-actions">
-            <a class="site-settings-link" href="map.html#settings">Choose map area</a>
-            <a class="site-settings-link" href="database.html">Open database</a>
+            <a class="site-settings-link" href="/map.html#settings">Choose map area</a>
+            <a class="site-settings-link" href="/database.html">Open database</a>
             <button id="site-clear-data" class="site-settings-button danger" type="button" aria-controls="site-clear-confirm" aria-expanded="false">Clear saved data</button>
           </div>
           <div id="site-clear-confirm" class="site-settings-confirm" hidden>
@@ -550,6 +550,9 @@
       const personalisation = readPersonalisation();
       personalisation.defaultCity = event.target.value || DEFAULT_PERSONALISATION.defaultCity;
       savePersonalisation(personalisation);
+      // The chosen city is also where strain results start.
+      const cityLabel = (LOCATION_OPTIONS.find(([file]) => file === personalisation.defaultCity) || [])[1] || '';
+      window.BudfinderData?.saveHomeCity(localStorage, cityLabel === 'All Netherlands' ? '' : cityLabel);
       try {
         localStorage.setItem('budfinder_location_data_csv_path', JSON.stringify(`database/locations/${personalisation.defaultCity}`));
         localStorage.setItem('budfinder_location_data_user_selected', JSON.stringify(true));

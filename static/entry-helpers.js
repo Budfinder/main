@@ -4,7 +4,7 @@
 })(typeof window === 'undefined' ? globalThis : window, function (picker) {
   'use strict';
 
-  function attach({ form, shopId, menuRevision = '', editing = false, growers = [], endpoint,
+  function attach({ form, shopId, menuRevision = '', editing = false, growers = [], growerCali = {}, endpoint,
     onSuggestedType, onNameInput, onPriceChange }) {
     const doc = form.ownerDocument;
     const view = doc.defaultView;
@@ -23,6 +23,8 @@
     const defaultsHint = doc.getElementById('entry_defaults_hint');
     const sectionButton = doc.getElementById('new_entry_section');
     const storageKey = `budfinder.entryDefaults.v1.${shopId}.${menuRevision}`;
+    // Whether each grower's listings so far are mostly Cali; growers without any aren't listed.
+    const usuallyCali = new Map(Object.entries(growerCali).map(([name, isCali]) => [name.trim().toLowerCase(), isCali === true]));
     let manualCali = false;
     const typeValue = () => typeInputs.find(input => input.checked)?.value || '';
     const setType = value => typeInputs.forEach(input => { input.checked = input.value === value; });
@@ -82,10 +84,10 @@
       persist();
     };
     const growerChanged = force => {
-      if (grower.value.trim() && (force || !manualCali)) {
-        cali.checked = true;
-        if (growerHint) growerHint.textContent = 'Cali selected for this grower. Untick Cali for other origins.';
-      } else if (!grower.value.trim() && growerHint) growerHint.textContent = '';
+      const usual = usuallyCali.get(grower.value.trim().toLowerCase());
+      const decide = usual !== undefined && (force || !manualCali);
+      if (decide) cali.checked = usual;
+      if (growerHint) growerHint.textContent = decide && usual ? 'Cali selected: most of this grower\u2019s listings are Cali. Untick it if this one isn\u2019t.' : '';
       persist();
     };
 

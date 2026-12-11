@@ -1,0 +1,516 @@
+/* Home dashboard: key figures, prices by city, most listed strains, price history,
+   harder-to-find strains and how the figures work. Colours come from the theme
+   variables, so every Budfinder theme (dark and classic) keeps its contrast. */
+
+.dash {
+  margin-top: clamp(22px, 4vw, 44px);
+  scroll-margin-top: 84px;
+}
+
+.dash-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 8px 24px;
+  margin-bottom: 16px;
+}
+
+.dash-head h2 {
+  margin: 4px 0 0;
+  color: var(--ink);
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: clamp(28px, 3.8vw, 42px);
+  line-height: 1.08;
+}
+
+.dash-refresh {
+  margin: 0;
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.dash-refresh strong { color: var(--ink); }
+
+.dash-refresh a,
+.dash-panel-link {
+  color: var(--accent-text, var(--accent));
+  font-weight: 800;
+  text-underline-offset: 3px;
+}
+
+.dash-board {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 14px;
+  align-items: stretch;
+}
+
+/* Key figures */
+.dash-kpis {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.dash-kpi {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  padding: 16px 18px 18px;
+  border: 1px solid var(--panel-border);
+  border-radius: 14px;
+  background: var(--panel);
+  box-shadow: var(--shadow-md);
+}
+
+.dash-kpi.is-feature {
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--panel-border));
+  background: linear-gradient(160deg, var(--accent-soft), var(--panel) 72%);
+}
+
+.dash-kpi { position: relative; }
+
+.dash-kpi-icon {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  width: clamp(34px, 3.4vw, 46px);
+  height: auto;
+  pointer-events: none;
+}
+
+.dash-kpi > .dash-kpi-label,
+.dash-kpi > .dash-kpi-value {
+  padding-right: clamp(36px, 3.6vw, 48px);
+}
+
+.dash-kpi-label {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  line-height: 1.3;
+  text-transform: uppercase;
+}
+
+.dash-kpi-value {
+  color: var(--ink);
+  font-size: clamp(28px, 3vw, 38px);
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
+  line-height: 1.05;
+  overflow-wrap: anywhere;
+}
+
+.dash-kpi-value.is-name {
+  font-size: clamp(19px, 1.9vw, 23px);
+  line-height: 1.2;
+}
+
+.dash-kpi-value a {
+  color: inherit;
+  text-decoration-color: var(--accent);
+  text-underline-offset: 4px;
+}
+
+.dash-kpi small {
+  margin-top: auto;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+/* Panels */
+.dash-panel {
+  position: relative;
+  min-width: 0;
+  padding: clamp(16px, 2.4vw, 24px);
+  border: 1px solid var(--panel-border);
+  border-radius: 14px;
+  background: var(--panel);
+  box-shadow: var(--shadow-md);
+}
+
+.dash-panel h3 {
+  margin: 4px 0 0;
+  color: var(--ink);
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: clamp(21px, 2.2vw, 27px);
+  line-height: 1.15;
+}
+
+.dash-panel p {
+  max-width: 64ch;
+  margin: 6px 0 0;
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+/* Cities run full width with the map beside the ranking; the strain lists pair up below. */
+.dash-cities { grid-column: 1 / -1; }
+.dash-strains { grid-column: 1 / span 6; }
+.dash-rare { grid-column: 7 / -1; }
+.price-history.dash-history {
+  grid-column: 1 / -1;
+  border-radius: 14px;
+  background: var(--panel);
+  box-shadow: var(--shadow-md);
+}
+.dash-art {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  width: clamp(50px, 5vw, 66px);
+  height: auto;
+  pointer-events: none;
+}
+
+/* Keep headings clear of the illustration in the corner. */
+.dash-strains > .eyebrow,
+.dash-strains > h3,
+.dash-strains > p,
+.dash-rare > .eyebrow,
+.dash-rare > h3,
+.dash-rare > .dash-count,
+.dash-rare > p {
+  padding-right: clamp(58px, 6vw, 78px);
+}
+
+.dash-panel-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px 16px;
+}
+
+.dash-panel-link {
+  display: inline-block;
+  margin-top: 14px;
+  font-size: 14px;
+}
+
+.dash-count {
+  display: block;
+  margin-top: 8px;
+  color: var(--ink);
+  font-size: clamp(22px, 2.2vw, 28px);
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Sort toggle */
+.dash-toggle {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid var(--panel-border);
+  border-radius: 999px;
+  background: var(--panel-strong);
+}
+
+.dash-toggle button {
+  min-height: 36px;
+  padding: 6px 14px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.dash-toggle button[aria-pressed="true"] {
+  background: var(--accent-soft);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 55%, transparent);
+  color: var(--ink);
+}
+
+.dash-toggle button:focus-visible,
+.dash-bar-link:focus-visible,
+.dash-panel-link:focus-visible,
+.dash-refresh a:focus-visible,
+.dash-kpi-value a:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* City map: the engraved Netherlands with a dot per city (size: shops, colour: price against the national typical). */
+.dash-cities-body {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+  gap: 8px 28px;
+  align-items: start;
+  margin-top: 6px;
+}
+
+.dash-map {
+  position: sticky;
+  top: 84px;
+  margin: 8px 0 0;
+}
+
+.dash-map[hidden] { display: none; }
+
+.dash-map-frame {
+  position: relative;
+  width: min(100%, 460px);
+  margin: 0 auto;
+}
+
+.dash-map-frame img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.dash-map-dots {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.dash-dot-halo { fill: #f2e8c6; opacity: 0.85; }
+.dash-dot { stroke: #284b3b; stroke-width: 4; }
+.dash-dot.is-below { fill: #0f7a5a; }
+.dash-dot.is-about { fill: #f6efd6; }
+.dash-dot.is-above { fill: url(#dash-hatch); }
+.dash-map-city { cursor: pointer; }
+.dash-map-city .dash-dot { transition: stroke-width 0.15s ease; }
+.dash-map-city.is-hot .dash-dot { stroke-width: 10; }
+
+.dash-map-legend {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px 14px;
+  margin-top: 10px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.dash-map-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.dash-map-legend .dash-dot { stroke-width: 2; }
+
+.dash-bar-dot {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 7px;
+  border: 2px solid #284b3b;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1.5px #f2e8c6;
+  vertical-align: -1px;
+}
+
+.dash-bar-dot.is-below { background: #0f7a5a; }
+.dash-bar-dot.is-about { background: #f6efd6; }
+.dash-bar-dot.is-above { background: repeating-linear-gradient(45deg, #c2551d 0 3px, #f6efd6 3px 5px); }
+
+.dash-bar-row.is-hot .dash-bar-link { background: var(--panel-alt); }
+
+/* Ranked bars: name, bar from zero, value; the line in a city bar marks the national typical price. */
+.dash-bars {
+  display: grid;
+  gap: 2px;
+  margin: 14px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.dash-bar-link {
+  display: grid;
+  grid-template-columns: minmax(6.5em, 10em) minmax(0, 1fr) minmax(4.8em, auto);
+  grid-template-areas:
+    "name track value"
+    ". meta meta";
+  align-items: center;
+  gap: 2px 12px;
+  padding: 7px 10px;
+  border-radius: 10px;
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.dash-bar-link:hover {
+  background: var(--panel-alt);
+}
+
+.dash-bar-name {
+  grid-area: name;
+  min-width: 0;
+  font-size: 14px;
+  font-weight: 800;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
+.dash-bar-track {
+  position: relative;
+  grid-area: track;
+  height: 10px;
+  border-radius: 0 4px 4px 0;
+  background: color-mix(in srgb, var(--ink) 9%, transparent);
+}
+
+.dash-bar-fill {
+  display: block;
+  width: calc(var(--share, 0) * 100%);
+  height: 100%;
+  border-radius: 0 4px 4px 0;
+  background: var(--accent-text, var(--accent));
+}
+
+.dash-bar-track.has-ref::after {
+  content: "";
+  position: absolute;
+  top: -5px;
+  bottom: -5px;
+  left: calc(var(--ref) * 100%);
+  width: 2px;
+  margin-left: -1px;
+  border-radius: 1px;
+  background: var(--ink);
+  opacity: 0.7;
+}
+
+.dash-bar-value {
+  grid-area: value;
+  font-size: 15px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.dash-bar-meta {
+  grid-area: meta;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.35;
+}
+
+.dash-bars .location-price-empty,
+.dash-bars .insight-empty {
+  padding: 8px 10px;
+  color: var(--muted);
+  font-size: 14px;
+}
+
+/* How these figures work */
+.dash-about {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(220px, 1fr);
+  gap: 18px 32px;
+  align-items: start;
+}
+
+.dash-about .coverage-filter-note {
+  padding-top: 0;
+  border-top: 0;
+}
+
+.dash-release {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+}
+
+.dash-release > div {
+  padding: 10px 14px;
+  border: 1px solid var(--panel-border);
+  border-radius: 10px;
+  background: var(--panel-strong);
+}
+
+.dash-release dt {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.dash-release dd {
+  margin: 2px 0 0;
+  color: var(--ink);
+  font-weight: 800;
+}
+
+.updates-panel.dash-updates {
+  margin-top: 14px;
+  border-radius: 14px;
+}
+
+.dash-updates .updates-head h2 {
+  font-family: Georgia, "Times New Roman", serif;
+}
+
+.dash .sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+/* Tablet: figures in rows of three, panels in pairs. */
+@media (max-width: 1099px) {
+  .dash-kpis { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  .dash-kpi { grid-column: span 2; }
+  .dash-kpi:nth-child(n + 4) { grid-column: span 3; }
+  .dash-cities-body { grid-template-columns: minmax(0, 1fr); }
+  .dash-map { position: static; }
+  .dash-map-frame { width: min(100%, 380px); }
+}
+
+/* Phone: one column, figures in pairs, bars below their names. */
+@media (max-width: 699px) {
+  .dash-board,
+  .dash-kpis { gap: 10px; }
+  .dash-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .dash-kpi,
+  .dash-kpi:nth-child(n + 4) { grid-column: auto; padding: 14px; }
+  .dash-kpi.is-feature { grid-column: 1 / -1; order: -1; }
+  .dash-strains,
+  .dash-rare,
+  .dash-about { grid-column: 1 / -1; }
+  .dash-map-frame { width: min(100%, 300px); }
+  .dash-about { grid-template-columns: minmax(0, 1fr); }
+  .dash-bar-link {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      "name value"
+      "track track"
+      "meta meta";
+    gap: 4px 10px;
+    padding: 8px 6px;
+  }
+  .dash-toggle { width: 100%; }
+  .dash-toggle button { flex: 1 1 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dash-map-city .dash-dot { transition: none; }
+}

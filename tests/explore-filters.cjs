@@ -47,6 +47,17 @@ test('map and menu links round-trip all filters without confusing camera city an
   assert.equal(explore.fromUrl('map.html?city=Amsterdam').city,'', 'moving the camera is separate from filtering results');
 });
 
+test('grower filters exclude unspecified growers and survive strain and map handoffs', () => {
+  const filters = explore.clean({ city: 'Amsterdam', grower: 'Karma', age: 'fresh' });
+  assert.equal(explore.matches({ ...row, grower: 'Karma' }, { grower: 'Karma' }), true);
+  assert.equal(explore.matches({ ...row, grower: '' }, { grower: 'Karma' }), false);
+  assert.equal(explore.matches({ ...row, grower: 'Another grower' }, { grower: 'Karma' }), false);
+  for (const target of ['map', 'menus']) {
+    const url = explore.link(target, { strain: 'Toad Venom', filters });
+    assert.deepEqual(explore.fromUrl(url), filters);
+  }
+});
+
 test('return links accept only the two result pages and remove nested handoffs', () => {
   for (const value of ['https://evil.example/map.html','//evil.example/map.html','javascript:alert(1)','index.html','https://budfinder.org.evil.example/map.html']) assert.equal(explore.safeReturn(value),'');
   assert.equal(explore.safeReturn('/map.html?search=Gelato&return_to=database.html'),'map.html?search=Gelato');

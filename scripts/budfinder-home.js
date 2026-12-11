@@ -4,8 +4,8 @@
   // APP_UPDATED is the floor: "Site updated" shows the later of this date and
   // the Last-Modified time the server sends for index.html, so uploading new
   // pages updates it without editing this file.
-  const APP_VERSION = '1.33';
-  const APP_UPDATED = '2026-11-18';
+  const APP_VERSION = '1.34';
+  const APP_UPDATED = '2026-12-11';
   const SUMMARY_URL = 'database/home_summary.json';
   const MANIFEST_URL = 'database/manifest.json';
   const SEARCH_INDEX_URL = 'database/search_index.json';
@@ -37,6 +37,7 @@
   }
 
   function displayName(value) {
+    if (window.BudfinderData && window.BudfinderData.strainName) return window.BudfinderData.strainName(value);
     const acronyms = new Set(['ak', 'amg', 'bb', 'bm', 'cbd', 'g13', 'gsc', 'mac', 'og', 'rs11', 'thc']);
     return String(value || '')
       .trim()
@@ -79,9 +80,9 @@
     if (value == null || String(value).trim() === '') return 'Unavailable';
     const numeric = Number(value);
     if (!Number.isFinite(numeric) || numeric < 0) return 'Unavailable';
-    // Strip fractional zeroes only: €10 and €20 must keep their final digit.
-    const amount = numeric.toFixed(2).replace(/\.?0+$/, '');
-    return `€${amount}/g`;
+    // One format across the site: €10, €13.50.
+    const rounded = Math.round((numeric + 1e-9) * 100) / 100;
+    return `€${Number.isInteger(rounded) ? rounded : rounded.toFixed(2)}/g`;
   }
 
   function shuffled(items) {
@@ -128,11 +129,34 @@
     window.location.href = explore.link('menus', context);
   }
 
+  // Picking a suggestion goes straight to it: a strain or grower to its prices, a coffeeshop or town to
+  // its own page, an Amsterdam neighbourhood to the map.
+  async function openSearchCandidate(candidate) {
+    if (candidate.kind === 'area') {
+      openMapSearch(candidate.name, candidate);
+      return;
+    }
+    if (candidate.kind === 'shop' || candidate.kind === 'city') {
+      const data = window.BudfinderData;
+      if (candidate.kind === 'city' && data) data.saveHomeCity(localStorage, candidate.name);
+      const pages = data ? await data.shopPages() : { shops: {}, cities: {} };
+      const path = candidate.kind === 'shop'
+        ? pages.shops[String(candidate.shopId || '')]
+        : pages.cities[String(candidate.name || '').toLowerCase()];
+      if (path) {
+        window.location.href = path;
+        return;
+      }
+    }
+    openPriceSearch(candidate.name, candidate);
+  }
+
   function selectSearchCandidate(candidate) {
     selectedSearchCandidate = candidate;
     searchInput.value = candidate.name;
     hideSearchResults();
-    if (searchStatus) searchStatus.textContent = `${candidate.name} selected. Compare prices or show on map.`;
+    if (searchStatus) searchStatus.textContent = `Opening ${candidate.name}…`;
+    openSearchCandidate(candidate);
   }
 
   function applyPersonalisation() {
@@ -381,33 +405,191 @@
     }).join('');
   }
 
+  function strainHref(name) {
+    const url = new URL('database.html', window.location.href);
+    url.searchParams.set('search', name);
+    url.searchParams.set('detail', 'strain');
+    url.searchParams.set('strain', name);
+    return `${url.pathname.split('/').pop()}${url.search}`;
+  }
+
+  // Dashboard bars: the text carries the values, the bar only shows size.
+  function barRow({ href, name, share, value, meta, extra = '', reference = null, title = '', band = '', key = '' }) {
+    const ref = Number.isFinite(reference) ? ` style="--ref:${reference.toFixed(4)}"` : '';
+    const dot = band ? `<span class="dash-bar-dot is-${band}" aria-hidden="true"></span>` : '';
+    return `
+        <li class="dash-bar-row"${key ? ` data-city="${escapeHtml(key)}"` : ''}>
+          <a class="dash-bar-link" href="${escapeHtml(href)}"${title ? ` title="${escapeHtml(title)}"` : ''}>
+            <span class="dash-bar-name">${dot}${escapeHtml(name)}</span>
+            <span class="dash-bar-track${ref ? ' has-ref' : ''}"${ref} aria-hidden="true"><span class="dash-bar-fill" style="--share:${Math.max(0, Math.min(1, share)).toFixed(4)}"></span></span>
+            <strong class="dash-bar-value">${escapeHtml(value)}</strong>
+            <small class="dash-bar-meta">${escapeHtml(meta)}${extra}</small>
+          </a>
+        </li>`;
+  }
+
+  function strainBars(rows) {
+    const list = Array.isArray(rows) ? rows : [];
+    const most = Math.max(1, ...list.map(row => Number(row.shop_count) || 0));
+    return list.map(row => {
+      const shopCount = Number(row.shop_count) || 0;
+      const average = row.average_price == null ? '' : price(row.average_price);
+      return barRow({
+        href: strainHref(row.name),
+        name: displayName(row.name),
+        share: shopCount / most,
+        value: `${shopCount.toLocaleString()} shop${shopCount === 1 ? '' : 's'}`,
+        meta: average && average !== 'Unavailable' ? `average ${average}` : 'price not compared'
+      });
+    }).join('');
+  }
+
   // Median listing price where the snapshot has it, else the older strain mean.
   const locationPrice = row => (price(row.median_listing_price) !== 'Unavailable'
     ? row.median_listing_price
     : row.average_strain_price);
 
-  function renderLocations(rows) {
+  const cityView = { rows: [], sort: 'price', national: null, pages: {}, points: {} };
+
+  // Below, about (within 4%) or above the national typical price: the map's dot colours.
+  function priceBand(amount) {
+    const national = cityView.national;
+    if (!national || !Number.isFinite(amount)) return '';
+    if (amount < national * 0.96) return 'below';
+    if (amount > national * 1.04) return 'above';
+    return 'about';
+  }
+
+  // images/netherlands-engraved.svg is Web Mercator; this is the transform in its metadata.
+  function mapPoint(lat, lng) {
+    const x = -861.564073547205 + 277.128380573864 * lng;
+    const y = 17707.753556607862 - 277.128380573864 * (180 / Math.PI) * Math.asinh(Math.tan(lat * Math.PI / 180));
+    return [x, y];
+  }
+
+  function renderCityMap() {
+    const svg = byId('dash-map-dots');
+    if (!svg || typeof svg.querySelectorAll !== 'function') return;
+    svg.querySelectorAll('.dash-map-city').forEach(node => node.remove());
+    const placed = cityView.rows.filter(row => Array.isArray(cityView.points[String(row.name || '').toLowerCase()]));
+    const figure = svg.closest ? svg.closest('.dash-map') : null;
+    if (figure) figure.hidden = !placed.length;
+    if (!placed.length) return;
+    const most = Math.max(1, ...placed.map(row => Number(row.active_shops) || 0));
+    // Largest first, so smaller cities sit on top where dots overlap.
+    const markup = placed.slice()
+      .sort((a, b) => (Number(b.active_shops) || 0) - (Number(a.active_shops) || 0))
+      .map(row => {
+        const key = String(row.name || '').toLowerCase();
+        const [x, y] = mapPoint(...cityView.points[key]);
+        const shops = Number(row.active_shops) || 0;
+        const radius = 20 + 34 * Math.sqrt(shops / most);
+        const amount = Number(locationPrice(row));
+        const band = priceBand(amount) || 'about';
+        const label = `${displayCity(row.name)}: typical ${price(amount)}, ${shops.toLocaleString()} shop${shops === 1 ? '' : 's'}`;
+        return `<g class="dash-map-city" data-city="${escapeHtml(key)}" data-href="${escapeHtml(cityHref(row))}">` +
+          `<circle class="dash-dot-halo" cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${(radius + 6).toFixed(1)}" />` +
+          `<circle class="dash-dot is-${band}" cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${radius.toFixed(1)}"><title>${escapeHtml(label)}</title></circle>` +
+          '</g>';
+      }).join('');
+    svg.insertAdjacentHTML('beforeend', markup);
+  }
+
+  function highlightCity(key, on) {
+    document.querySelectorAll(`[data-city="${String(key).replace(/["\\]/g, '')}"]`)
+      .forEach(node => node.classList.toggle('is-hot', on));
+  }
+
+  function cityHref(row) {
+    const page = cityView.pages[String(row.name || '').toLowerCase()];
+    if (page) return page;
+    const url = new URL('map.html', window.location.href);
+    url.searchParams.set('source', 'home');
+    url.searchParams.set('city', row.name);
+    return `${url.pathname.split('/').pop()}${url.search}`;
+  }
+
+  function renderLocations(rows, nationalTypical) {
+    if (rows !== undefined) {
+      cityView.rows = (Array.isArray(rows) ? rows : []).filter(row => price(locationPrice(row)) !== 'Unavailable');
+    }
+    if (nationalTypical !== undefined) cityView.national = Number(nationalTypical) > 0 ? Number(nationalTypical) : null;
     const container = byId('random-location-prices');
     if (!container) return;
-    const available = shuffled((Array.isArray(rows) ? rows : [])
-      .filter(row => price(locationPrice(row)) !== 'Unavailable'))
-      .slice(0, 5);
-    if (!available.length) {
-      container.innerHTML = '<p class="location-price-empty">Location price averages are unavailable in this snapshot.</p>';
+    if (!cityView.rows.length) {
+      container.innerHTML = '<li class="location-price-empty">City prices are unavailable in this snapshot.</li>';
       return;
     }
-    container.innerHTML = available.map(row => {
-      const url = new URL('map.html', window.location.href);
-      url.searchParams.set('source', 'home');
-      url.searchParams.set('city', row.name);
-      return `
-        <a class="location-price-card" href="${escapeHtml(`${url.pathname.split('/').pop()}${url.search}`)}">
-          <span>${escapeHtml(displayCity(row.name))}</span>
-          <strong>${escapeHtml(price(locationPrice(row)))}</strong>
-          <small>${Number(row.active_strains || 0).toLocaleString()} listed strains · ${Number(row.active_shops || 0).toLocaleString()} shops with menus</small>
-        </a>
-      `;
+    const value = row => Number(locationPrice(row));
+    const byName = (a, b) => displayCity(a.name).localeCompare(displayCity(b.name));
+    const sorted = cityView.rows.slice().sort(cityView.sort === 'shops'
+      ? (a, b) => (Number(b.active_shops) || 0) - (Number(a.active_shops) || 0) || byName(a, b)
+      : (a, b) => value(a) - value(b) || byName(a, b));
+    // Bars start at zero, so a city at twice the price has twice the bar.
+    const top = Math.max(...cityView.rows.map(value), cityView.national || 0);
+    const national = cityView.national;
+    const note = byId('dash-cities-note');
+    if (note) {
+      note.textContent = national
+        ? `Median listed price per gram in each city with menus. The line marks the national typical price, ${price(national)}.`
+        : 'Median listed price per gram in each city with menus.';
+    }
+    container.innerHTML = sorted.map(row => {
+      const amount = value(row);
+      const shops = Number(row.active_shops || 0);
+      const strains = Number(row.active_strains || 0);
+      const versus = !national ? ''
+        : amount < national - 0.005 ? 'below the national typical price'
+          : amount > national + 0.005 ? 'above the national typical price' : 'at the national typical price';
+      return barRow({
+        href: cityHref(row),
+        name: displayCity(row.name),
+        share: amount / top,
+        reference: national ? national / top : null,
+        value: price(amount),
+        meta: `${shops.toLocaleString()} shop${shops === 1 ? '' : 's'} · ${strains.toLocaleString()} strains`,
+        extra: versus ? `<span class="sr-only">, ${versus}</span>` : '',
+        title: `${displayCity(row.name)}: typical ${price(amount)}${versus ? `, ${versus}` : ''}. Opens the city's coffeeshops.`,
+        band: priceBand(amount),
+        key: String(row.name || '').toLowerCase()
+      });
     }).join('');
+    renderCityMap();
+  }
+
+  function bindCitySort() {
+    const buttons = Array.from(document.querySelectorAll('[data-city-sort]'));
+    buttons.forEach(button => button.addEventListener('click', () => {
+      cityView.sort = button.getAttribute('data-city-sort') === 'shops' ? 'shops' : 'price';
+      buttons.forEach(other => other.setAttribute('aria-pressed', String(other === button)));
+      renderLocations();
+    }));
+    // City pages and map points, when the generated list is available; the map page otherwise.
+    const data = window.BudfinderData;
+    if (data && data.shopPages) {
+      data.shopPages().then(pages => {
+        cityView.pages = (pages && pages.cities) || {};
+        cityView.points = (pages && pages.points) || {};
+        if (cityView.rows.length) renderLocations();
+      });
+    }
+    // Pointing at a city in the list or on the map highlights it in both.
+    const list = byId('random-location-prices');
+    const dots = byId('dash-map-dots');
+    const hover = (element, on) => {
+      const holder = element && element.closest ? element.closest('[data-city]') : null;
+      if (holder) highlightCity(holder.getAttribute('data-city'), on);
+    };
+    [list, dots].filter(Boolean).forEach(element => {
+      ['mouseover', 'focusin'].forEach(name => element.addEventListener(name, event => hover(event.target, true)));
+      ['mouseout', 'focusout'].forEach(name => element.addEventListener(name, event => hover(event.target, false)));
+    });
+    if (dots) {
+      dots.addEventListener('click', event => {
+        const city = event.target && event.target.closest ? event.target.closest('.dash-map-city') : null;
+        if (city && city.getAttribute('data-href')) window.location.href = city.getAttribute('data-href');
+      });
+    }
   }
 
   function renderSummary(summary) {
@@ -426,9 +608,29 @@
     byId('database-snapshot-date').textContent = formatDate(summary.exported_at_utc);
     byId('catalog-shop-count').textContent = Number(network.active_shops || 0).toLocaleString();
     byId('catalog-shop-label').textContent = cityCount
-      ? `shops with menus in ${cityCount.toLocaleString()} cities`
-      : 'shops with menus nationwide';
+      ? `in ${cityCount.toLocaleString()} cities`
+      : 'nationwide';
     byId('catalog-listing-count').textContent = Number(network.active_listings || 0).toLocaleString();
+    const strainCount = byId('catalog-strain-count');
+    if (strainCount) strainCount.textContent = Number(network.active_strains || 0) ? Number(network.active_strains).toLocaleString() : 'Unavailable';
+    const topStrain = topStrains[0];
+    const topName = byId('home-top-strain');
+    const topNote = byId('home-top-strain-note');
+    if (topName) {
+      topName.innerHTML = topStrain
+        ? `<a href="${escapeHtml(strainHref(topStrain.name))}">${escapeHtml(displayName(topStrain.name))}</a>`
+        : 'Unavailable';
+    }
+    if (topNote && topStrain) {
+      const count = Number(topStrain.shop_count) || 0;
+      topNote.textContent = `on ${count.toLocaleString()} of ${Number(network.active_shops || 0).toLocaleString()} menus`;
+    }
+    const averageShort = byId('home-average-short');
+    if (averageShort) {
+      averageShort.textContent = price(network.median_cali_price) !== 'Unavailable'
+        ? `Median per gram · Cali ${price(network.median_cali_price)}`
+        : (hasMedian ? 'Median listed price per gram' : 'Average strain price');
+    }
     byId('home-average-price').textContent = price(hasMedian ? network.median_listing_price : network.average_strain_price);
     const averageLabel = byId('home-average-label');
     const averageNote = byId('home-average-note');
@@ -438,14 +640,16 @@
       averageNote.textContent = !hasMedian
         ? 'Each strain contributes its average listed price once.'
         : Number.isFinite(comparedCount) && comparedCount > 0
-          ? `Half of the ${comparedCount.toLocaleString()} current prices are below this. Menus over a year old are left out.`
-          : `Half of all ${Number(network.active_listings || 0).toLocaleString()} listed prices are below this.`;
+          ? `Typical price: half of the ${comparedCount.toLocaleString()} current prices are below ${price(network.median_listing_price)}.${price(network.median_cali_price) !== 'Unavailable'
+            ? ` Cali is priced apart: typically ${price(network.median_cali_price)}.`
+            : ''} Menus over a year old are left out.`
+          : `Half of all ${Number(network.active_listings || 0).toLocaleString()} listed prices are below the typical price.`;
     }
     byId('home-most-common').textContent = topStrains.length ? `Top ${topStrains.length}` : 'Unavailable';
     byId('home-most-common-note').textContent =
       `Ranked across ${Number(network.active_shops || 0).toLocaleString()} shops with menu listings nationwide.`;
     byId('home-most-common-list').innerHTML = topStrains.length
-      ? strainList(topStrains)
+      ? strainBars(topStrains)
       : '<li class="insight-empty">Current strain rankings are unavailable.</li>';
     byId('home-rare-count').textContent =
       `${Number(summary.rare_strain_count || 0).toLocaleString()} qualifying strains`;
@@ -459,7 +663,7 @@
     byId('coverage-filter-note').textContent =
       `${excluded.toLocaleString()} listing${excluded === 1 ? ' is' : 's are'} left out because the shop is closed or its menu is marked unavailable. In Amsterdam, ${menuCoveredAmsterdamShops.toLocaleString()} of ${mappedAmsterdamShops.toLocaleString()} mapped shops have menus.`;
 
-    renderLocations(summary.locations);
+    renderLocations(summary.locations, hasMedian ? network.median_listing_price : null);
   }
 
   function renderUnavailable(message) {
@@ -470,7 +674,9 @@
       'home-most-common',
       'home-rare-count',
       'snapshot-date',
-      'database-snapshot-date'
+      'database-snapshot-date',
+      'catalog-strain-count',
+      'home-top-strain'
     ].forEach(id => {
       const element = byId(id);
       if (element) element.textContent = 'Unavailable';
@@ -480,7 +686,7 @@
     byId('home-most-common-note').textContent = 'Strain rankings could not be loaded. Explore Menus & prices to try again.';
     byId('home-most-common-list').innerHTML = '<li class="insight-empty">Strain rankings are currently unavailable.</li>';
     byId('home-rare-list').innerHTML = '<li class="insight-empty">The current selection could not be loaded.</li>';
-    renderLocations([]);
+    renderLocations([], null);
   }
 
   function sizeUpdatesViewport() {
@@ -569,6 +775,7 @@
     byId('app-version').textContent = `v${APP_VERSION}`;
     byId('app-updated').textContent = formatDate(siteUpdatedDate());
     bindSearch();
+    bindCitySort();
     applyPersonalisation();
     window.addEventListener('budfinder:namechange', applyPersonalisation);
     window.addEventListener('resize', sizeUpdatesViewport);

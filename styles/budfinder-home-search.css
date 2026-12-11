@@ -56,10 +56,13 @@
 }
 
 .hero-search {
+  /* The search box stays dark in every theme, so its buttons keep dark fills under light text. */
   --ink: #f5fff8;
   --muted: #c7d9d0;
   --control-text: #f8fff9;
   --control-muted: #c7d9d0;
+  --island-bg: rgba(10, 22, 20, 0.72);
+  --panel-border: rgba(244, 255, 248, 0.26);
   margin-top: 24px;
   gap: 8px;
   padding: 8px;
@@ -320,7 +323,7 @@
 }
 
 .hero-follow .availability-note a {
-  color: var(--accent);
+  color: var(--accent-text, var(--accent));
 }
 
 @media (max-width: 900px) {

@@ -33,12 +33,12 @@
   <!-- PapaParse for CSV parsing -->
   <script src="https://unpkg.com/papaparse@5.3.2/papaparse.min.js" integrity="sha384-6kRQDsV2kVYRSENnw7WnekWKCx8/Lmv7rFKpDuR2AoIbjlBShlYcs3x0QlE3kuRh" crossorigin="anonymous"></script>
 
-  <link rel="stylesheet" href="styles/budfinder-map-base.css?v=20260905-clarity1" />
+  <link rel="stylesheet" href="styles/budfinder-map-base.css?v=20261211-nophotos1" />
   <link rel="stylesheet" href="styles/budfinder-polish.css?v=20261118-review1" />
   <link rel="stylesheet" href="styles/budfinder-map-layout.css?v=20260905-clarity1" />
-  <link rel="stylesheet" href="styles/budfinder-map-refinements.css?v=20261118-logos2" />
+  <link rel="stylesheet" href="styles/budfinder-map-refinements.css?v=20261211-cone3" />
   <link rel="stylesheet" href="styles/budfinder-explore.css?v=20261028-explore1" />
-  <link rel="stylesheet" href="styles/budfinder-map-controls.css?v=20261118-menu-scroll2" />
+  <link rel="stylesheet" href="styles/budfinder-map-controls.css?v=20261121-icons1" />
   <link rel="stylesheet" href="styles/budfinder-skunkworks.css?v=20261115-tidy1" />
 </head>
 
@@ -129,6 +129,7 @@
       <div class="stash-shelf-head-copy">
         <span class="selection-eyebrow">Saved for later</span>
         <h3 id="stash-shelf-title" tabindex="-1">Your saved strains</h3>
+        <a href="database.html?browser=saved&amp;explore=1">Saved shops</a>
         <p id="stash-shelf-summary" class="stash-shelf-summary">Saved strains stay available for quick map matching.</p>
       </div>
       <button id="stash-shelf-close" class="stash-shelf-close" type="button">Close</button>
@@ -270,7 +271,7 @@
           <p>Map averages use the mean of the lowest listed price per shop for the same strain, currency and unit, across at least two shops nationwide. Menu value averages the percentage differences for the strains that can be compared. Menus &amp; prices may instead use a median or count each pack listing, so its signals can differ.</p>
           <p>Menu dates appear on shop results. Growers, batches, origins and pack sizes may differ. These are listed-price signals, not quality ratings or live stock. Open a menu for its source and a detailed price comparison.</p>
         </details>
-        <details class="map-quick-searches">
+        <details class="map-quick-searches" open>
           <summary>Popular searches</summary>
           <div class="map-quick-chips" aria-label="Quick searches">
             <button class="map-quick-chip" type="button" data-map-quick-search="Gelato">Gelato</button>
@@ -337,6 +338,10 @@
               <p class="journey-section-copy">1. Choose a start &nbsp; 2. Add stops &nbsp; 3. Adjust their order</p>
             </div>
 
+            <label class="field-label" for="journey-place-search">Find a route start or stop
+              <input id="journey-place-search" type="search" placeholder="Shop, station or area…" autocomplete="off" />
+            </label>
+            <button id="journey-use-location" class="secondary-btn" type="button">Use my location as start</button>
             <div class="journey-builder-grid">
               <label for="journey-start-select">1. Start
                 <select id="journey-start-select"></select>
@@ -366,7 +371,7 @@
                 <strong id="journey-summary-time">--</strong>
               </div>
               <div class="journey-summary-item">
-                <span>Spend</span>
+                <span>Estimated spend · 1g per selected strain</span>
                 <strong id="journey-summary-spend">--</strong>
               </div>
               <div class="journey-summary-item">
@@ -374,9 +379,11 @@
                 <strong id="journey-summary-stops">0</strong>
               </div>
             </div>
+            <p class="field-note">Spend assumes 1g per selected strain. Stops without a selected strain use their menu’s average price for 1g.</p>
             <p class="panel-copy">Distances are measured as the crow flies between each stop; streets, bridges, canals, and traffic rules are not included.</p>
             <div class="journey-map-actions">
               <button id="journey-fit-map-btn" type="button" class="secondary-btn">View direct route on map</button>
+              <button id="journey-clear-btn" type="button" class="secondary-btn" hidden>Clear route</button>
             </div>
           </section>
 
@@ -506,9 +513,6 @@
           <summary>Map strain match preview</summary>
           <div id="strain-spotlight-card">
             <div class="strain-spotlight-hero">
-              <div id="strain-spotlight-media" class="strain-spotlight-media">
-                <div class="strain-spotlight-fallback">Pick a strain to open its profile.</div>
-              </div>
               <div class="strain-spotlight-copy">
                 <span class="selection-eyebrow">Map matching strain</span>
                 <h3 id="strain-spotlight-name">No strain selected</h3>
@@ -577,13 +581,13 @@
             <button id="clear-saved-data-btn" type="button" class="secondary-btn">Clear saved data</button>
           </div>
           <div id="clear-saved-data-confirm" class="settings-confirm" hidden>
-            <p>This clears saved shops, visit notes, ratings, recent destinations, saved strains and personal discovery preferences from this device. Map data and display settings stay available.</p>
+            <p>This clears saved shops, visit notes, ratings, recent destinations, saved strains, your route and personal discovery preferences from this device. Map data and display settings stay available.</p>
             <div class="settings-confirm-actions">
               <button id="confirm-clear-saved-data-btn" type="button" class="danger-btn">Clear saved data</button>
               <button id="cancel-clear-saved-data-btn" type="button" class="secondary-btn">Cancel</button>
             </div>
           </div>
-          <div id="clear-saved-data-note" class="field-note">Saved shops, recent Destinations, ratings, visit notes, and saved strains stay on this device.</div>
+          <div id="clear-saved-data-note" class="field-note">Saved shops, recent Destinations, ratings, visit notes, saved strains and your route stay on this device.</div>
           <div id="db-status" class="field-note" style="display:none; margin-top:10px;"></div>
         </section>
 
@@ -639,13 +643,14 @@
   <!-- Leaflet -->
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha384-cxOPjt7s7Iz04uaHJceBmS+qpjv2JkIHNVcuOrM+YHwZOmJGBXI00mdUXEq65HTH" crossorigin="anonymous"></script>
   <script src="scripts/budfinder-logos.js?v=20261118-thumbs1"></script>
-  <script src="scripts/budfinder-theme.js?v=20261028-review2"></script>
-  <script src="scripts/budfinder-data.js?v=20261031-usability1"></script>
+  <script src="scripts/budfinder-theme.js?v=20261121-early1"></script>
+  <script src="scripts/budfinder-data.js?v=20261202-menufile1"></script>
+  <script src="scripts/budfinder-hours.js?v=20261121-hours1"></script>
   <script src="scripts/budfinder-search.js?v=20261118-menu-evidence1"></script>
 
   <script src="scripts/budfinder-marker-layout.js?v=20261118-logos1"></script>
-  <script src="scripts/budfinder-explore.js?v=20261028-explore1"></script>
-  <script src="scripts/budfinder-skunkworks.js?v=20261118-anon3"></script>
-  <script src="scripts/budfinder-map.js?v=20261118-names1"></script>
+  <script src="scripts/budfinder-explore.js?v=20261118-journeys3"></script>
+  <script src="scripts/budfinder-skunkworks.js?v=20261211-cone1"></script>
+  <script src="scripts/budfinder-map.js?v=20261211-nophotos1"></script>
 </body>
 </html>

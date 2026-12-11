@@ -1,9 +1,10 @@
 {
   "version": 1,
-  "exported_at_utc": "2026-11-18T16:54:13.401899+00:00",
-  "latest_menu_signal_utc": "2026-11-18T08:55:42.115967+00:00",
+  "exported_at_utc": "2026-12-11T20:13:52.598113+00:00",
+  "latest_menu_signal_utc": "2026-12-11T17:40:48.172775+00:00",
   "definitions": {
-    "median_listing_price": "The middle per-gram price across the compared listings in that scope (likely typos and menus over a year old are left out).",
+    "median_listing_price": "The middle per-gram price across the compared non-Cali listings in that scope (likely typos and menus over a year old are left out).",
+    "median_cali_price": "The same for Cali listings, which are priced apart.",
     "median_listing_count": "How many listings that median is taken from.",
     "active_shop": "An open, visible shop with at least one current menu listing.",
     "active_listing": "One current strain-and-price row from an active shop.",
@@ -11,53 +12,57 @@
   },
   "amsterdam": {
     "source_shop_records": 179,
-    "active_shops": 151,
-    "active_listings": 2563,
-    "active_strains": 1137,
-    "average_strain_price": 16.31,
-    "median_listing_price": 13.5,
-    "median_listing_count": 1921,
+    "active_shops": 153,
+    "active_listings": 2621,
+    "active_strains": 1160,
+    "average_strain_price": 16.41,
+    "median_listing_price": 12.0,
+    "median_listing_count": 1277,
+    "median_cali_price": 25.0,
+    "median_cali_count": 683,
     "mapped_shops": 163,
-    "excluded_listings": 35
+    "excluded_listings": 7
   },
   "network": {
     "source_shop_records": 444,
-    "active_shops": 302,
-    "active_listings": 6521,
-    "active_strains": 2040,
-    "average_strain_price": 14.28,
-    "median_listing_price": 11.0,
-    "median_listing_count": 5183,
-    "excluded_listings": 35
+    "active_shops": 304,
+    "active_listings": 6603,
+    "active_strains": 2092,
+    "average_strain_price": 14.32,
+    "median_listing_price": 10.0,
+    "median_listing_count": 4113,
+    "median_cali_price": 20.0,
+    "median_cali_count": 1119,
+    "excluded_listings": 7
   },
   "top_strains": [
     {
       "name": "amnesia haze",
-      "shop_count": 244,
-      "average_price": 9.76
+      "shop_count": 245,
+      "average_price": 9.75
     },
     {
       "name": "white widow",
       "shop_count": 151,
-      "average_price": 9.25
+      "average_price": 9.23
     },
     {
       "name": "super silver haze",
-      "shop_count": 114,
-      "average_price": 10.26
+      "shop_count": 115,
+      "average_price": 10.22
     },
     {
       "name": "lemon haze",
-      "shop_count": 98,
-      "average_price": 10.72
+      "shop_count": 102,
+      "average_price": 10.75
     },
     {
       "name": "kosher kush",
       "shop_count": 53,
-      "average_price": 13.29
+      "average_price": 13.36
     }
   ],
-  "rare_strain_count": 377,
+  "rare_strain_count": 382,
   "rare_strains": [
     {
       "name": "3CHEMS",
@@ -75,9 +80,9 @@
       "average_price": 32.5
     },
     {
-      "name": "amaretto lemon",
+      "name": "all cherriez",
       "shop_count": 2,
-      "average_price": 12.5
+      "average_price": 16.0
     },
     {
       "name": "amazon haze",
@@ -90,9 +95,19 @@
       "average_price": 8.5
     },
     {
+      "name": "amnesia core cut",
+      "shop_count": 2,
+      "average_price": 7.0
+    },
+    {
       "name": "animal cookies",
       "shop_count": 2,
       "average_price": 12.0
+    },
+    {
+      "name": "animal mintz",
+      "shop_count": 2,
+      "average_price": 11.0
     },
     {
       "name": "apple haze",
@@ -111,8 +126,8 @@
     },
     {
       "name": "applescotti",
-      "shop_count": 3,
-      "average_price": 9.5
+      "shop_count": 2,
+      "average_price": 8.0
     },
     {
       "name": "arctic haze",
@@ -125,29 +140,14 @@
       "average_price": 12.0
     },
     {
+      "name": "baked z",
+      "shop_count": 2,
+      "average_price": 28.0
+    },
+    {
       "name": "banana cooler",
       "shop_count": 2,
       "average_price": 19.0
-    },
-    {
-      "name": "banana monkeyz",
-      "shop_count": 3,
-      "average_price": 17.0
-    },
-    {
-      "name": "banana runtz",
-      "shop_count": 2,
-      "average_price": 12.5
-    },
-    {
-      "name": "bat rabies",
-      "shop_count": 2,
-      "average_price": 29.0
-    },
-    {
-      "name": "bazio",
-      "shop_count": 3,
-      "average_price": 9.17
     },
     {
       "name": "bazkittle",
@@ -165,14 +165,9 @@
       "average_price": 10.5
     },
     {
-      "name": "big apple",
-      "shop_count": 2,
-      "average_price": 14.0
-    },
-    {
       "name": "bio haze",
-      "shop_count": 3,
-      "average_price": 8.5
+      "shop_count": 2,
+      "average_price": 8.75
     },
     {
       "name": "biscoff",
@@ -185,19 +180,14 @@
       "average_price": 13.25
     },
     {
-      "name": "biscotti x runtz",
-      "shop_count": 2,
-      "average_price": 14.5
-    },
-    {
       "name": "black amnesia",
       "shop_count": 3,
-      "average_price": 11.0
+      "average_price": 11.5
     },
     {
       "name": "black cherry gelato",
-      "shop_count": 3,
-      "average_price": 14.67
+      "shop_count": 2,
+      "average_price": 15.5
     },
     {
       "name": "black domino",
@@ -205,74 +195,1856 @@
       "average_price": 10.75
     },
     {
-      "name": "black magic",
+      "name": "black widow",
+      "shop_count": 2,
+      "average_price": 9.0
+    },
+    {
+      "name": "blackberry",
+      "shop_count": 2,
+      "average_price": 13.0
+    },
+    {
+      "name": "blackberry gelato",
+      "shop_count": 2,
+      "average_price": 10.0
+    },
+    {
+      "name": "blucci",
+      "shop_count": 2,
+      "average_price": 14.64
+    },
+    {
+      "name": "blue berry",
+      "shop_count": 2,
+      "average_price": 13.0
+    },
+    {
+      "name": "blue berry muffin cbd",
+      "shop_count": 2,
+      "average_price": 8.5
+    },
+    {
+      "name": "blue berry runtz",
+      "shop_count": 2,
+      "average_price": 15.25
+    },
+    {
+      "name": "blue candy drip",
+      "shop_count": 2,
+      "average_price": 12.5
+    },
+    {
+      "name": "blue caviar",
       "shop_count": 3,
-      "average_price": 26.45
+      "average_price": 15.0
+    },
+    {
+      "name": "blue elephant",
+      "shop_count": 2,
+      "average_price": 10.0
+    },
+    {
+      "name": "blue gelonade",
+      "shop_count": 3,
+      "average_price": 12.19
+    },
+    {
+      "name": "blue guava",
+      "shop_count": 3,
+      "average_price": null
+    },
+    {
+      "name": "blue ice",
+      "shop_count": 2,
+      "average_price": 15.0
+    },
+    {
+      "name": "blue meduza",
+      "shop_count": 2,
+      "average_price": 26.5
+    },
+    {
+      "name": "blue mochi",
+      "shop_count": 3,
+      "average_price": 13.33
+    },
+    {
+      "name": "blue monster",
+      "shop_count": 2,
+      "average_price": 12.5
+    },
+    {
+      "name": "blue wagyu",
+      "shop_count": 2,
+      "average_price": 11.5
+    },
+    {
+      "name": "blue z",
+      "shop_count": 3,
+      "average_price": 25.67
+    },
+    {
+      "name": "blue zlimes",
+      "shop_count": 3,
+      "average_price": 11.14
+    },
+    {
+      "name": "blue zoap",
+      "shop_count": 2,
+      "average_price": 17.88
+    },
+    {
+      "name": "blueberry cheese",
+      "shop_count": 3,
+      "average_price": 11.67
+    },
+    {
+      "name": "blueberry cookies",
+      "shop_count": 2,
+      "average_price": 13.0
+    },
+    {
+      "name": "blueberry kush",
+      "shop_count": 3,
+      "average_price": 9.5
+    },
+    {
+      "name": "blueberry og",
+      "shop_count": 2,
+      "average_price": 13.5
+    },
+    {
+      "name": "blueberry pancake",
+      "shop_count": 3,
+      "average_price": 12.67
+    },
+    {
+      "name": "bluesy",
+      "shop_count": 2,
+      "average_price": 34.29
+    },
+    {
+      "name": "bluntz",
+      "shop_count": 3,
+      "average_price": 11.5
+    },
+    {
+      "name": "bluzzi",
+      "shop_count": 2,
+      "average_price": 14.25
+    },
+    {
+      "name": "bolo gummiez",
+      "shop_count": 2,
+      "average_price": 12.5
+    },
+    {
+      "name": "bolo runtz",
+      "shop_count": 3,
+      "average_price": 19.67
+    },
+    {
+      "name": "british delight",
+      "shop_count": 2,
+      "average_price": 11.5
+    },
+    {
+      "name": "btz",
+      "shop_count": 3,
+      "average_price": 12.76
+    },
+    {
+      "name": "bubble bath",
+      "shop_count": 2,
+      "average_price": 12.0
+    },
+    {
+      "name": "bubble cherry",
+      "shop_count": 2,
+      "average_price": 10.5
+    },
+    {
+      "name": "bubble kush",
+      "shop_count": 2,
+      "average_price": 12.0
+    },
+    {
+      "name": "bubblegum bio",
+      "shop_count": 2,
+      "average_price": 12.0
+    },
+    {
+      "name": "bubblegum diesel",
+      "shop_count": 2,
+      "average_price": 11.0
+    },
+    {
+      "name": "bubblegum gelato",
+      "shop_count": 3,
+      "average_price": 15.0
+    },
+    {
+      "name": "bubblegum popperz",
+      "shop_count": 2,
+      "average_price": 20.71
+    },
+    {
+      "name": "bubblegum runtz",
+      "shop_count": 2,
+      "average_price": null
+    },
+    {
+      "name": "C-5 HAZE",
+      "shop_count": 2,
+      "average_price": 13.0
+    },
+    {
+      "name": "cali",
+      "shop_count": 2,
+      "average_price": 17.0
+    },
+    {
+      "name": "cali haze",
+      "shop_count": 2,
+      "average_price": 9.75
+    },
+    {
+      "name": "california candy",
+      "shop_count": 2,
+      "average_price": 18.64
+    },
+    {
+      "name": "candy euphoria",
+      "shop_count": 2,
+      "average_price": 12.0
+    },
+    {
+      "name": "candy float",
+      "shop_count": 2,
+      "average_price": 15.0
+    },
+    {
+      "name": "candy fumez",
+      "shop_count": 2,
+      "average_price": 14.0
+    },
+    {
+      "name": "candy gas",
+      "shop_count": 2,
+      "average_price": 14.1
+    },
+    {
+      "name": "candy popcorn",
+      "shop_count": 2,
+      "average_price": 8.5
+    },
+    {
+      "name": "candy poppers",
+      "shop_count": 3,
+      "average_price": 11.5
+    },
+    {
+      "name": "candy reserve",
+      "shop_count": 2,
+      "average_price": 11.5
+    },
+    {
+      "name": "candy smalls",
+      "shop_count": 2,
+      "average_price": 6.6
+    },
+    {
+      "name": "cannalope haze",
+      "shop_count": 2,
+      "average_price": 10.25
+    },
+    {
+      "name": "capri zun",
+      "shop_count": 2,
+      "average_price": 13.0
+    },
+    {
+      "name": "casey jones",
+      "shop_count": 3,
+      "average_price": null
+    },
+    {
+      "name": "chanel",
+      "shop_count": 2,
+      "average_price": 23.5
+    },
+    {
+      "name": "chauffeur",
+      "shop_count": 3,
+      "average_price": 6.0
+    },
+    {
+      "name": "cheese grape",
+      "shop_count": 2,
+      "average_price": 4.5
+    },
+    {
+      "name": "cheetos",
+      "shop_count": 2,
+      "average_price": 13.5
+    },
+    {
+      "name": "cherry cookies grape",
+      "shop_count": 2,
+      "average_price": 4.0
+    },
+    {
+      "name": "cherry gelato",
+      "shop_count": 3,
+      "average_price": 9.0
+    },
+    {
+      "name": "cherry pie",
+      "shop_count": 2,
+      "average_price": 13.5
+    },
+    {
+      "name": "cherry pop",
+      "shop_count": 3,
+      "average_price": 12.17
+    },
+    {
+      "name": "cherry punch",
+      "shop_count": 2,
+      "average_price": 12.0
+    },
+    {
+      "name": "cherry zlushie",
+      "shop_count": 2,
+      "average_price": 25.0
+    },
+    {
+      "name": "cherry zoap",
+      "shop_count": 2,
+      "average_price": 12.0
+    },
+    {
+      "name": "chocolate biscotti",
+      "shop_count": 3,
+      "average_price": 16.33
+    },
+    {
+      "name": "chocolatina",
+      "shop_count": 2,
+      "average_price": 12.0
+    },
+    {
+      "name": "chocolope",
+      "shop_count": 3,
+      "average_price": 13.0
+    },
+    {
+      "name": "chozi",
+      "shop_count": 2,
+      "average_price": 12.0
+    },
+    {
+      "name": "club kush",
+      "shop_count": 2,
+      "average_price": 10.5
+    },
+    {
+      "name": "cotton candy",
+      "shop_count": 3,
+      "average_price": 12.33
+    },
+    {
+      "name": "critial kush",
+      "shop_count": 2,
+      "average_price": null
+    },
+    {
+      "name": "crystal",
+      "shop_count": 3,
+      "average_price": 10.0
+    },
+    {
+      "name": "crystal pomeloz",
+      "shop_count": 2,
+      "average_price": 29.0
+    },
+    {
+      "name": "crystal white",
+      "shop_count": 2,
+      "average_price": 9.5
+    },
+    {
+      "name": "dante's inferno",
+      "shop_count": 2,
+      "average_price": 11.0
+    },
+    {
+      "name": "dark matter",
+      "shop_count": 2,
+      "average_price": 26.0
+    },
+    {
+      "name": "devil cherries",
+      "shop_count": 3,
+      "average_price": 12.0
+    },
+    {
+      "name": "dokter haze",
+      "shop_count": 2,
+      "average_price": 12.0
+    },
+    {
+      "name": "donny burger",
+      "shop_count": 3,
+      "average_price": null
+    },
+    {
+      "name": "dr. grinspoon",
+      "shop_count": 2,
+      "average_price": 17.5
+    },
+    {
+      "name": "dragon haze",
+      "shop_count": 2,
+      "average_price": 11.0
+    },
+    {
+      "name": "duraznoz",
+      "shop_count": 3,
+      "average_price": 34.29
+    },
+    {
+      "name": "dutch dragon",
+      "shop_count": 2,
+      "average_price": null
+    },
+    {
+      "name": "dutch haze",
+      "shop_count": 2,
+      "average_price": 9.81
+    },
+    {
+      "name": "dynamite",
+      "shop_count": 2,
+      "average_price": 10.75
+    },
+    {
+      "name": "emerald z",
+      "shop_count": 2,
+      "average_price": 31.25
+    },
+    {
+      "name": "forbidden fruit",
+      "shop_count": 3,
+      "average_price": 12.33
+    },
+    {
+      "name": "frosted cake",
+      "shop_count": 2,
+      "average_price": 14.5
+    },
+    {
+      "name": "fruit ztripez",
+      "shop_count": 2,
+      "average_price": null
+    },
+    {
+      "name": "fruitcake",
+      "shop_count": 2,
+      "average_price": 9.0
+    },
+    {
+      "name": "fruity slurpee",
+      "shop_count": 2,
+      "average_price": 10.75
+    },
+    {
+      "name": "g runtz",
+      "shop_count": 2,
+      "average_price": 12.0
+    },
+    {
+      "name": "gas scottie",
+      "shop_count": 2,
+      "average_price": 14.0
+    },
+    {
+      "name": "gaschata",
+      "shop_count": 2,
+      "average_price": null
+    },
+    {
+      "name": "gassy smalls",
+      "shop_count": 3,
+      "average_price": 6.57
+    },
+    {
+      "name": "gaz og",
+      "shop_count": 2,
+      "average_price": 11.0
+    },
+    {
+      "name": "gazo",
+      "shop_count": 2,
+      "average_price": 30.0
+    },
+    {
+      "name": "gelato bacio",
+      "shop_count": 2,
+      "average_price": 11.0
+    },
+    {
+      "name": "gelato cake",
+      "shop_count": 3,
+      "average_price": 11.67
+    },
+    {
+      "name": "ghost pure sweatband",
+      "shop_count": 2,
+      "average_price": 11.0
+    },
+    {
+      "name": "glitter bomb",
+      "shop_count": 2,
+      "average_price": 12.0
+    },
+    {
+      "name": "golden haze",
+      "shop_count": 3,
+      "average_price": 11.5
+    },
+    {
+      "name": "golden sunsetz",
+      "shop_count": 2,
+      "average_price": 8.5
+    },
+    {
+      "name": "gorilla",
+      "shop_count": 2,
+      "average_price": 10.0
+    },
+    {
+      "name": "gorilla cookies",
+      "shop_count": 3,
+      "average_price": 13.0
+    },
+    {
+      "name": "gorilla haze",
+      "shop_count": 2,
+      "average_price": 10.1
+    },
+    {
+      "name": "gorilla z",
+      "shop_count": 2,
+      "average_price": 15.0
+    },
+    {
+      "name": "grammazing",
+      "shop_count": 2,
+      "average_price": 12.0
+    },
+    {
+      "name": "granita",
+      "shop_count": 3,
+      "average_price": 9.83
+    },
+    {
+      "name": "grape gass",
+      "shop_count": 2,
+      "average_price": 12.5
+    },
+    {
+      "name": "grape soda",
+      "shop_count": 2,
+      "average_price": 20.0
+    },
+    {
+      "name": "grapefruit haze",
+      "shop_count": 2,
+      "average_price": 13.0
+    },
+    {
+      "name": "gravitide",
+      "shop_count": 2,
+      "average_price": 34.29
+    },
+    {
+      "name": "gumball",
+      "shop_count": 2,
+      "average_price": 14.0
+    },
+    {
+      "name": "gumbo",
+      "shop_count": 3,
+      "average_price": 12.5
+    },
+    {
+      "name": "gummiez",
+      "shop_count": 2,
+      "average_price": 11.0
+    },
+    {
+      "name": "happy brother",
+      "shop_count": 3,
+      "average_price": 11.67
+    },
+    {
+      "name": "happy haze",
+      "shop_count": 2,
+      "average_price": 11.0
+    },
+    {
+      "name": "hawian cookies",
+      "shop_count": 3,
+      "average_price": 14.0
+    },
+    {
+      "name": "hawian haze",
+      "shop_count": 3,
+      "average_price": 13.0
+    },
+    {
+      "name": "haze popcorn",
+      "shop_count": 3,
+      "average_price": 6.67
+    },
+    {
+      "name": "head high haze",
+      "shop_count": 2,
+      "average_price": 11.0
+    },
+    {
+      "name": "headband crescendo",
+      "shop_count": 2,
+      "average_price": null
+    },
+    {
+      "name": "high tai",
+      "shop_count": 2,
+      "average_price": 9.0
+    },
+    {
+      "name": "holy grail",
+      "shop_count": 3,
+      "average_price": 17.5
+    },
+    {
+      "name": "holy kosher",
+      "shop_count": 2,
+      "average_price": 15.0
+    },
+    {
+      "name": "honey banana",
+      "shop_count": 2,
+      "average_price": 23.5
+    },
+    {
+      "name": "hulk berry",
+      "shop_count": 2,
+      "average_price": 12.0
+    },
+    {
+      "name": "hyper z",
+      "shop_count": 2,
+      "average_price": 23.0
+    },
+    {
+      "name": "ice cream",
+      "shop_count": 3,
+      "average_price": 11.5
+    },
+    {
+      "name": "ice cream cookies",
+      "shop_count": 3,
+      "average_price": 13.5
+    },
+    {
+      "name": "ice wine",
+      "shop_count": 2,
+      "average_price": 12.5
+    },
+    {
+      "name": "jamaica",
+      "shop_count": 2,
+      "average_price": null
+    },
+    {
+      "name": "jealousy",
+      "shop_count": 2,
+      "average_price": 12.5
+    },
+    {
+      "name": "jelly rolls",
+      "shop_count": 3,
+      "average_price": 16.33
+    },
+    {
+      "name": "jet fuel gelato",
+      "shop_count": 3,
+      "average_price": 12.33
+    },
+    {
+      "name": "juicy fruit",
+      "shop_count": 2,
+      "average_price": 10.0
+    },
+    {
+      "name": "jungle glaze",
+      "shop_count": 2,
+      "average_price": 9.0
+    },
+    {
+      "name": "jungle haze",
+      "shop_count": 3,
+      "average_price": 8.67
+    },
+    {
+      "name": "kabouter amnesia",
+      "shop_count": 3,
+      "average_price": 7.5
+    },
+    {
+      "name": "kagzi",
+      "shop_count": 2,
+      "average_price": 30.0
+    },
+    {
+      "name": "kami",
+      "shop_count": 2,
+      "average_price": 40.0
+    },
+    {
+      "name": "kamikaze",
+      "shop_count": 3,
+      "average_price": 29.29
+    },
+    {
+      "name": "kees cupcake",
+      "shop_count": 2,
+      "average_price": 8.0
+    },
+    {
+      "name": "key lime sherbet",
+      "shop_count": 2,
+      "average_price": 13.5
+    },
+    {
+      "name": "kings runtz",
+      "shop_count": 2,
+      "average_price": 11.0
+    },
+    {
+      "name": "knockout og",
+      "shop_count": 3,
+      "average_price": 30.0
+    },
+    {
+      "name": "kosher",
+      "shop_count": 2,
+      "average_price": 11.5
+    },
+    {
+      "name": "la confidential",
+      "shop_count": 2,
+      "average_price": null
+    },
+    {
+      "name": "la cookies",
+      "shop_count": 2,
+      "average_price": 10.0
+    },
+    {
+      "name": "la pop rock x purple push pop",
+      "shop_count": 2,
+      "average_price": 10.0
+    },
+    {
+      "name": "lavender",
+      "shop_count": 2,
+      "average_price": 11.0
+    },
+    {
+      "name": "lemon",
+      "shop_count": 3,
+      "average_price": 25.0
+    },
+    {
+      "name": "lemon gellos",
+      "shop_count": 2,
+      "average_price": 20.5
+    },
+    {
+      "name": "lemon headz",
+      "shop_count": 2,
+      "average_price": 14.0
+    },
+    {
+      "name": "lemon mochi",
+      "shop_count": 3,
+      "average_price": null
+    },
+    {
+      "name": "lemon mochi x zizi",
+      "shop_count": 3,
+      "average_price": 14.29
+    },
+    {
+      "name": "lemon party",
+      "shop_count": 2,
+      "average_price": 12.25
+    },
+    {
+      "name": "lemon pie",
+      "shop_count": 2,
+      "average_price": 17.0
+    },
+    {
+      "name": "lemon z",
+      "shop_count": 2,
+      "average_price": 15.0
+    },
+    {
+      "name": "lemonade",
+      "shop_count": 3,
+      "average_price": 12.33
+    },
+    {
+      "name": "lemongiela",
+      "shop_count": 2,
+      "average_price": 27.5
+    },
+    {
+      "name": "limelight",
+      "shop_count": 2,
+      "average_price": 21.61
+    },
+    {
+      "name": "lobster tail",
+      "shop_count": 2,
+      "average_price": 30.0
+    },
+    {
+      "name": "london pound cake",
+      "shop_count": 2,
+      "average_price": 11.75
+    },
+    {
+      "name": "louis zuitton",
+      "shop_count": 3,
+      "average_price": 28.81
+    },
+    {
+      "name": "lucky #7",
+      "shop_count": 2,
+      "average_price": 10.75
+    },
+    {
+      "name": "lucky ztrike",
+      "shop_count": 2,
+      "average_price": 30.1
+    },
+    {
+      "name": "lucy",
+      "shop_count": 2,
+      "average_price": 31.43
+    },
+    {
+      "name": "mac #1",
+      "shop_count": 2,
+      "average_price": 11.75
+    },
+    {
+      "name": "mac daddy",
+      "shop_count": 2,
+      "average_price": 10.0
+    },
+    {
+      "name": "mac og",
+      "shop_count": 3,
+      "average_price": 12.67
+    },
+    {
+      "name": "mai tai",
+      "shop_count": 2,
+      "average_price": 10.0
+    },
+    {
+      "name": "mambaz milk",
+      "shop_count": 2,
+      "average_price": 35.0
+    },
+    {
+      "name": "mango kush",
+      "shop_count": 3,
+      "average_price": 12.67
+    },
+    {
+      "name": "mango zkittles",
+      "shop_count": 2,
+      "average_price": 18.0
+    },
+    {
+      "name": "maniac z",
+      "shop_count": 2,
+      "average_price": 11.0
+    },
+    {
+      "name": "master kush",
+      "shop_count": 2,
+      "average_price": 11.5
+    },
+    {
+      "name": "max haze",
+      "shop_count": 2,
+      "average_price": 10.0
+    },
+    {
+      "name": "medusa",
+      "shop_count": 2,
+      "average_price": 22.5
+    },
+    {
+      "name": "meduza",
+      "shop_count": 2,
+      "average_price": 29.0
+    },
+    {
+      "name": "mega fuzion",
+      "shop_count": 2,
+      "average_price": 31.5
+    },
+    {
+      "name": "mega z dark",
+      "shop_count": 3,
+      "average_price": 24.14
+    },
+    {
+      "name": "melon fizz",
+      "shop_count": 3,
+      "average_price": null
+    },
+    {
+      "name": "melonade runtz",
+      "shop_count": 3,
+      "average_price": 8.97
+    },
+    {
+      "name": "mexican melon haze",
+      "shop_count": 2,
+      "average_price": 12.0
+    },
+    {
+      "name": "miami",
+      "shop_count": 2,
+      "average_price": 9.0
+    },
+    {
+      "name": "mind fuk",
+      "shop_count": 2,
+      "average_price": 28.0
+    },
+    {
+      "name": "moji toad",
+      "shop_count": 3,
+      "average_price": 35.0
+    },
+    {
+      "name": "moon flower",
+      "shop_count": 3,
+      "average_price": 9.0
+    },
+    {
+      "name": "naranja zkittlez",
+      "shop_count": 3,
+      "average_price": 11.0
+    },
+    {
+      "name": "nebula",
+      "shop_count": 2,
+      "average_price": 34.64
+    },
+    {
+      "name": "NL5 HAZE",
+      "shop_count": 3,
+      "average_price": 8.17
+    },
+    {
+      "name": "NL5 X HAZE",
+      "shop_count": 2,
+      "average_price": 9.0
+    },
+    {
+      "name": "no name",
+      "shop_count": 2,
+      "average_price": 11.0
+    },
+    {
+      "name": "nyc diesel",
+      "shop_count": 3,
+      "average_price": null
+    },
+    {
+      "name": "obama runtz",
+      "shop_count": 2,
+      "average_price": 16.0
+    },
+    {
+      "name": "offshore",
+      "shop_count": 2,
+      "average_price": 12.86
+    },
+    {
+      "name": "og diesel",
+      "shop_count": 2,
+      "average_price": 10.0
+    },
+    {
+      "name": "og kush breath",
+      "shop_count": 3,
+      "average_price": 13.5
+    },
+    {
+      "name": "oishi",
+      "shop_count": 2,
+      "average_price": 31.0
+    },
+    {
+      "name": "old amsterdam dreams",
+      "shop_count": 2,
+      "average_price": 16.0
+    },
+    {
+      "name": "omega z",
+      "shop_count": 2,
+      "average_price": 30.71
+    },
+    {
+      "name": "orange cookies",
+      "shop_count": 2,
+      "average_price": 10.0
+    },
+    {
+      "name": "orange grape",
+      "shop_count": 2,
+      "average_price": 4.0
+    },
+    {
+      "name": "orange haze",
+      "shop_count": 3,
+      "average_price": 11.75
+    },
+    {
+      "name": "orange magic",
+      "shop_count": 3,
+      "average_price": 25.83
+    },
+    {
+      "name": "orange peelz",
+      "shop_count": 2,
+      "average_price": 35.0
+    },
+    {
+      "name": "orange sherbert",
+      "shop_count": 2,
+      "average_price": 15.75
+    },
+    {
+      "name": "orange soda",
+      "shop_count": 2,
+      "average_price": 13.75
+    },
+    {
+      "name": "orange zoyard",
+      "shop_count": 2,
+      "average_price": 32.5
+    },
+    {
+      "name": "orangina",
+      "shop_count": 3,
+      "average_price": 18.33
+    },
+    {
+      "name": "oreo cookies",
+      "shop_count": 2,
+      "average_price": 9.0
+    },
+    {
+      "name": "organic orange",
+      "shop_count": 2,
+      "average_price": 15.71
+    },
+    {
+      "name": "original zkittlez",
+      "shop_count": 3,
+      "average_price": 9.83
+    },
+    {
+      "name": "ozark",
+      "shop_count": 2,
+      "average_price": 9.0
+    },
+    {
+      "name": "pain killer",
+      "shop_count": 2,
+      "average_price": 13.0
+    },
+    {
+      "name": "papaya",
+      "shop_count": 3,
+      "average_price": 13.0
+    },
+    {
+      "name": "peacemaker",
+      "shop_count": 2,
+      "average_price": 10.0
+    },
+    {
+      "name": "peach nishi",
+      "shop_count": 3,
+      "average_price": 30.0
+    },
+    {
+      "name": "peach tree",
+      "shop_count": 2,
+      "average_price": 22.5
+    },
+    {
+      "name": "peanut butter",
+      "shop_count": 3,
+      "average_price": 9.33
+    },
+    {
+      "name": "peanut butter breath",
+      "shop_count": 3,
+      "average_price": 12.5
+    },
+    {
+      "name": "pepperz",
+      "shop_count": 3,
+      "average_price": 27.67
+    },
+    {
+      "name": "pie toad",
+      "shop_count": 2,
+      "average_price": 40.0
+    },
+    {
+      "name": "pineapple fruzz",
+      "shop_count": 2,
+      "average_price": 18.0
+    },
+    {
+      "name": "pineapple og",
+      "shop_count": 2,
+      "average_price": 12.0
+    },
+    {
+      "name": "pineapple punch",
+      "shop_count": 2,
+      "average_price": 13.0
+    },
+    {
+      "name": "pink cookies",
+      "shop_count": 2,
+      "average_price": 11.75
+    },
+    {
+      "name": "pink glue",
+      "shop_count": 2,
+      "average_price": 14.5
+    },
+    {
+      "name": "pink refresherz",
+      "shop_count": 3,
+      "average_price": 30.67
+    },
+    {
+      "name": "pink toad",
+      "shop_count": 2,
+      "average_price": 40.0
+    },
+    {
+      "name": "pink zoyard",
+      "shop_count": 2,
+      "average_price": 30.71
+    },
+    {
+      "name": "pizen",
+      "shop_count": 3,
+      "average_price": 28.33
+    },
+    {
+      "name": "plum popperz",
+      "shop_count": 2,
+      "average_price": 31.43
+    },
+    {
+      "name": "pomelo gumi fizz",
+      "shop_count": 2,
+      "average_price": 36.07
+    },
+    {
+      "name": "pool party",
+      "shop_count": 2,
+      "average_price": 34.29
+    },
+    {
+      "name": "popcorn sativa",
+      "shop_count": 3,
+      "average_price": 8.5
+    },
+    {
+      "name": "pound for pound cake",
+      "shop_count": 3,
+      "average_price": 35.0
+    },
+    {
+      "name": "power z",
+      "shop_count": 2,
+      "average_price": 17.5
+    },
+    {
+      "name": "premium shiva",
+      "shop_count": 2,
+      "average_price": 11.0
+    },
+    {
+      "name": "pruple geisha",
+      "shop_count": 2,
+      "average_price": 9.5
+    },
+    {
+      "name": "purple",
+      "shop_count": 2,
+      "average_price": null
+    },
+    {
+      "name": "purple amnesia",
+      "shop_count": 2,
+      "average_price": 11.0
+    },
+    {
+      "name": "purple cookies",
+      "shop_count": 2,
+      "average_price": 11.25
+    },
+    {
+      "name": "purple dino",
+      "shop_count": 2,
+      "average_price": 21.0
+    },
+    {
+      "name": "purple kosher kush",
+      "shop_count": 2,
+      "average_price": 15.0
+    },
+    {
+      "name": "quicksilver haze",
+      "shop_count": 2,
+      "average_price": 11.0
+    },
+    {
+      "name": "race fuel",
+      "shop_count": 3,
+      "average_price": null
+    },
+    {
+      "name": "rainbow zangria",
+      "shop_count": 2,
+      "average_price": 14.5
+    },
+    {
+      "name": "rainbow zoap",
+      "shop_count": 2,
+      "average_price": 12.5
+    },
+    {
+      "name": "red bullz",
+      "shop_count": 2,
+      "average_price": 12.0
+    },
+    {
+      "name": "red fire og",
+      "shop_count": 2,
+      "average_price": 13.5
+    },
+    {
+      "name": "red kiwi",
+      "shop_count": 2,
+      "average_price": 40.0
+    },
+    {
+      "name": "riptide",
+      "shop_count": 2,
+      "average_price": 34.29
+    },
+    {
+      "name": "rolex kush",
+      "shop_count": 3,
+      "average_price": null
+    },
+    {
+      "name": "rubikz cube",
+      "shop_count": 2,
+      "average_price": 12.75
+    },
+    {
+      "name": "sakura cookies",
+      "shop_count": 2,
+      "average_price": 30.0
+    },
+    {
+      "name": "sativa essential",
+      "shop_count": 2,
+      "average_price": 4.35
+    },
+    {
+      "name": "selection sativa",
+      "shop_count": 2,
+      "average_price": 4.35
+    },
+    {
+      "name": "sensemilla special",
+      "shop_count": 2,
+      "average_price": 12.5
+    },
+    {
+      "name": "silky smoke",
+      "shop_count": 2,
+      "average_price": 17.0
+    },
+    {
+      "name": "silver dream",
+      "shop_count": 2,
+      "average_price": 10.0
+    },
+    {
+      "name": "singapore sling",
+      "shop_count": 2,
+      "average_price": 10.25
+    },
+    {
+      "name": "skywalker og",
+      "shop_count": 3,
+      "average_price": 7.0
+    },
+    {
+      "name": "slurricane",
+      "shop_count": 2,
+      "average_price": 12.0
+    },
+    {
+      "name": "snow caps",
+      "shop_count": 3,
+      "average_price": 15.67
+    },
+    {
+      "name": "sour",
+      "shop_count": 2,
+      "average_price": 24.0
+    },
+    {
+      "name": "sour apple haze",
+      "shop_count": 2,
+      "average_price": 13.5
+    },
+    {
+      "name": "sour blast #2",
+      "shop_count": 2,
+      "average_price": 10.0
+    },
+    {
+      "name": "sour delight",
+      "shop_count": 3,
+      "average_price": 9.0
+    },
+    {
+      "name": "sour dreams",
+      "shop_count": 2,
+      "average_price": 14.0
+    },
+    {
+      "name": "sour mango",
+      "shop_count": 2,
+      "average_price": null
+    },
+    {
+      "name": "sour runtz",
+      "shop_count": 2,
+      "average_price": 15.0
+    },
+    {
+      "name": "sour warheadz",
+      "shop_count": 3,
+      "average_price": 14.33
+    },
+    {
+      "name": "sour zkittles",
+      "shop_count": 3,
+      "average_price": 17.75
+    },
+    {
+      "name": "space candy",
+      "shop_count": 2,
+      "average_price": 10.0
+    },
+    {
+      "name": "space zootie",
+      "shop_count": 2,
+      "average_price": null
+    },
+    {
+      "name": "special haze",
+      "shop_count": 2,
+      "average_price": 12.0
+    },
+    {
+      "name": "spritzer",
+      "shop_count": 3,
+      "average_price": 12.33
+    },
+    {
+      "name": "stardawg",
+      "shop_count": 2,
+      "average_price": null
+    },
+    {
+      "name": "strawberry",
+      "shop_count": 2,
+      "average_price": 12.5
+    },
+    {
+      "name": "strawberry oreoz",
+      "shop_count": 2,
+      "average_price": 13.5
+    },
+    {
+      "name": "strwberry banana",
+      "shop_count": 2,
+      "average_price": 10.0
+    },
+    {
+      "name": "sugar biscuit",
+      "shop_count": 3,
+      "average_price": null
+    },
+    {
+      "name": "sugar dreams",
+      "shop_count": 2,
+      "average_price": 16.0
+    },
+    {
+      "name": "summer cake",
+      "shop_count": 2,
+      "average_price": null
+    },
+    {
+      "name": "sundae driver",
+      "shop_count": 2,
+      "average_price": 10.0
+    },
+    {
+      "name": "sunkissed white widow",
+      "shop_count": 3,
+      "average_price": 13.17
+    },
+    {
+      "name": "super gumbo",
+      "shop_count": 2,
+      "average_price": 11.0
+    },
+    {
+      "name": "super polm",
+      "shop_count": 2,
+      "average_price": null
+    },
+    {
+      "name": "super runtz",
+      "shop_count": 2,
+      "average_price": 17.0
+    },
+    {
+      "name": "SUPER SILVER G13",
+      "shop_count": 2,
+      "average_price": 13.0
+    },
+    {
+      "name": "super skunk",
+      "shop_count": 3,
+      "average_price": 10.17
+    },
+    {
+      "name": "sweatband og",
+      "shop_count": 3,
+      "average_price": 12.0
+    },
+    {
+      "name": "sweet dreams",
+      "shop_count": 3,
+      "average_price": 15.67
+    },
+    {
+      "name": "tangerine haze",
+      "shop_count": 2,
+      "average_price": 11.0
+    },
+    {
+      "name": "tangie",
+      "shop_count": 2,
+      "average_price": 12.0
+    },
+    {
+      "name": "tea party",
+      "shop_count": 2,
+      "average_price": 30.36
+    },
+    {
+      "name": "tea time",
+      "shop_count": 3,
+      "average_price": 19.33
+    },
+    {
+      "name": "tear gas",
+      "shop_count": 2,
+      "average_price": 13.0
+    },
+    {
+      "name": "tenbanger",
+      "shop_count": 2,
+      "average_price": 28.0
+    },
+    {
+      "name": "terpology",
+      "shop_count": 2,
+      "average_price": 13.0
+    },
+    {
+      "name": "thai",
+      "shop_count": 3,
+      "average_price": 5.0
+    },
+    {
+      "name": "thai stick",
+      "shop_count": 3,
+      "average_price": null
+    },
+    {
+      "name": "the original z",
+      "shop_count": 2,
+      "average_price": 25.1
+    },
+    {
+      "name": "the tide",
+      "shop_count": 2,
+      "average_price": 27.5
+    },
+    {
+      "name": "tiizer",
+      "shop_count": 3,
+      "average_price": 10.0
+    },
+    {
+      "name": "TOP 44",
+      "shop_count": 2,
+      "average_price": 9.0
+    },
+    {
+      "name": "triangle og",
+      "shop_count": 2,
+      "average_price": 19.0
+    },
+    {
+      "name": "tropical surprise",
+      "shop_count": 2,
+      "average_price": null
+    },
+    {
+      "name": "tropical zkittlez",
+      "shop_count": 2,
+      "average_price": 14.0
+    },
+    {
+      "name": "tropicana",
+      "shop_count": 3,
+      "average_price": 12.83
+    },
+    {
+      "name": "tropicana kush",
+      "shop_count": 2,
+      "average_price": 10.0
+    },
+    {
+      "name": "turpy slurpy",
+      "shop_count": 3,
+      "average_price": 10.67
+    },
+    {
+      "name": "vanilla haze",
+      "shop_count": 2,
+      "average_price": 14.0
+    },
+    {
+      "name": "verzace",
+      "shop_count": 2,
+      "average_price": 16.5
+    },
+    {
+      "name": "wagyu",
+      "shop_count": 2,
+      "average_price": 23.0
+    },
+    {
+      "name": "warheads",
+      "shop_count": 2,
+      "average_price": 19.25
+    },
+    {
+      "name": "watermelon marker",
+      "shop_count": 2,
+      "average_price": 10.0
+    },
+    {
+      "name": "white cherry gelato",
+      "shop_count": 2,
+      "average_price": 14.0
+    },
+    {
+      "name": "white choco runtz",
+      "shop_count": 2,
+      "average_price": 10.0
+    },
+    {
+      "name": "white cookies",
+      "shop_count": 2,
+      "average_price": 15.0
+    },
+    {
+      "name": "white diamond",
+      "shop_count": 3,
+      "average_price": 12.0
+    },
+    {
+      "name": "white gorrilla",
+      "shop_count": 3,
+      "average_price": 9.21
+    },
+    {
+      "name": "white gummies",
+      "shop_count": 2,
+      "average_price": 10.0
+    },
+    {
+      "name": "white russian",
+      "shop_count": 3,
+      "average_price": 7.5
+    },
+    {
+      "name": "white zoyard",
+      "shop_count": 2,
+      "average_price": 32.5
+    },
+    {
+      "name": "widow banger",
+      "shop_count": 2,
+      "average_price": 13.0
+    },
+    {
+      "name": "willie's choice",
+      "shop_count": 2,
+      "average_price": 9.25
+    },
+    {
+      "name": "yellow zuzu",
+      "shop_count": 3,
+      "average_price": 29.33
+    },
+    {
+      "name": "yuzu toad",
+      "shop_count": 2,
+      "average_price": 29.0
+    },
+    {
+      "name": "zai zai",
+      "shop_count": 2,
+      "average_price": null
+    },
+    {
+      "name": "zamurai",
+      "shop_count": 2,
+      "average_price": 12.0
+    },
+    {
+      "name": "zelonade",
+      "shop_count": 2,
+      "average_price": 13.0
+    },
+    {
+      "name": "zermez",
+      "shop_count": 3,
+      "average_price": 30.0
+    },
+    {
+      "name": "zfour",
+      "shop_count": 2,
+      "average_price": 32.86
+    },
+    {
+      "name": "zheetos",
+      "shop_count": 3,
+      "average_price": 18.33
+    },
+    {
+      "name": "zi smalls",
+      "shop_count": 2,
+      "average_price": 6.95
+    },
+    {
+      "name": "zizi",
+      "shop_count": 3,
+      "average_price": 12.0
+    },
+    {
+      "name": "ZKITTLEZ BX2",
+      "shop_count": 3,
+      "average_price": 13.52
+    },
+    {
+      "name": "zlapp!",
+      "shop_count": 2,
+      "average_price": 8.0
+    },
+    {
+      "name": "zmoothie",
+      "shop_count": 2,
+      "average_price": 17.0
+    },
+    {
+      "name": "zombie haze",
+      "shop_count": 3,
+      "average_price": 7.7
+    },
+    {
+      "name": "zombie kush",
+      "shop_count": 3,
+      "average_price": 12.33
+    },
+    {
+      "name": "zoozlez",
+      "shop_count": 2,
+      "average_price": 24.0
+    },
+    {
+      "name": "zoyard",
+      "shop_count": 3,
+      "average_price": 29.0
+    },
+    {
+      "name": "zprite",
+      "shop_count": 2,
+      "average_price": 35.0
+    },
+    {
+      "name": "zumi",
+      "shop_count": 3,
+      "average_price": 28.33
+    },
+    {
+      "name": "zunami",
+      "shop_count": 2,
+      "average_price": 11.25
+    },
+    {
+      "name": "zuncle #11",
+      "shop_count": 3,
+      "average_price": null
+    },
+    {
+      "name": "zushi",
+      "shop_count": 2,
+      "average_price": 14.75
+    },
+    {
+      "name": "zushi noir",
+      "shop_count": 3,
+      "average_price": 31.0
+    },
+    {
+      "name": "zutopia",
+      "shop_count": 2,
+      "average_price": 14.64
     }
   ],
   "locations": [
     {
       "name": "Amsterdam",
       "map_location": "amsterdamLoc.csv",
-      "active_shops": 151,
-      "active_listings": 2563,
-      "active_strains": 1137,
-      "average_strain_price": 16.31,
-      "median_listing_price": 13.5
+      "active_shops": 153,
+      "active_listings": 2621,
+      "active_strains": 1160,
+      "average_strain_price": 16.41,
+      "median_listing_price": 12.0,
+      "median_cali_price": 25.0
     },
     {
       "name": "den Haag",
       "map_location": "denHaag.csv",
       "active_shops": 27,
-      "active_listings": 772,
-      "active_strains": 550,
-      "average_strain_price": 13.78,
-      "median_listing_price": 12.0
+      "active_listings": 762,
+      "active_strains": 548,
+      "average_strain_price": 14.03,
+      "median_listing_price": 11.0,
+      "median_cali_price": 15.0
     },
     {
       "name": "Maastricht",
       "map_location": "Maastricht.csv",
       "active_shops": 14,
-      "active_listings": 626,
-      "active_strains": 220,
-      "average_strain_price": 9.31,
-      "median_listing_price": 9.0
+      "active_listings": 644,
+      "active_strains": 238,
+      "average_strain_price": 9.03,
+      "median_listing_price": 9.0,
+      "median_cali_price": null
     },
     {
       "name": "Nijmegen",
       "map_location": "",
       "active_shops": 11,
-      "active_listings": 430,
-      "active_strains": 201,
-      "average_strain_price": 9.77,
-      "median_listing_price": 9.0
+      "active_listings": 419,
+      "active_strains": 206,
+      "average_strain_price": 9.85,
+      "median_listing_price": 10.0,
+      "median_cali_price": 10.0
     },
     {
       "name": "Rotterdam",
       "map_location": "Rotterdam.csv",
       "active_shops": 19,
-      "active_listings": 392,
-      "active_strains": 266,
-      "average_strain_price": 14.33,
-      "median_listing_price": 12.0
-    },
-    {
-      "name": "Breda",
-      "map_location": "",
-      "active_shops": 8,
-      "active_listings": 326,
-      "active_strains": 179,
-      "average_strain_price": 9.78,
-      "median_listing_price": 9.0
+      "active_listings": 396,
+      "active_strains": 270,
+      "average_strain_price": 14.26,
+      "median_listing_price": 10.0,
+      "median_cali_price": 25.0
     },
     {
       "name": "Tilburg",
       "map_location": "Tilburg.csv",
       "active_shops": 10,
-      "active_listings": 321,
-      "active_strains": 142,
-      "average_strain_price": 9.01,
-      "median_listing_price": 9.0
+      "active_listings": 342,
+      "active_strains": 158,
+      "average_strain_price": 8.99,
+      "median_listing_price": 9.0,
+      "median_cali_price": 11.0
+    },
+    {
+      "name": "Breda",
+      "map_location": "",
+      "active_shops": 8,
+      "active_listings": 324,
+      "active_strains": 174,
+      "average_strain_price": 9.98,
+      "median_listing_price": 9.0,
+      "median_cali_price": 14.0
     },
     {
       "name": "Arnhem",
@@ -281,16 +2053,18 @@
       "active_listings": 313,
       "active_strains": 170,
       "average_strain_price": 10.23,
-      "median_listing_price": 10.0
+      "median_listing_price": 10.0,
+      "median_cali_price": null
     },
     {
       "name": "Haarlem",
       "map_location": "Haarlem.csv",
       "active_shops": 16,
-      "active_listings": 274,
-      "active_strains": 199,
-      "average_strain_price": 14.24,
-      "median_listing_price": 12.0
+      "active_listings": 273,
+      "active_strains": 207,
+      "average_strain_price": 14.88,
+      "median_listing_price": 11.0,
+      "median_cali_price": 18.0
     },
     {
       "name": "Groningen",
@@ -299,16 +2073,18 @@
       "active_listings": 199,
       "active_strains": 119,
       "average_strain_price": 9.51,
-      "median_listing_price": 9.0
+      "median_listing_price": 9.0,
+      "median_cali_price": null
     },
     {
       "name": "Leeuwarden",
       "map_location": "",
       "active_shops": 9,
-      "active_listings": 93,
-      "active_strains": 71,
-      "average_strain_price": 12.68,
-      "median_listing_price": 11.0
+      "active_listings": 98,
+      "active_strains": 76,
+      "average_strain_price": 12.81,
+      "median_listing_price": 10.0,
+      "median_cali_price": 25.0
     },
     {
       "name": "Utrecht",
@@ -317,7 +2093,8 @@
       "active_listings": 75,
       "active_strains": 61,
       "average_strain_price": 11.54,
-      "median_listing_price": 12.0
+      "median_listing_price": 12.0,
+      "median_cali_price": null
     },
     {
       "name": "Alkmaar",
@@ -326,7 +2103,8 @@
       "active_listings": 61,
       "active_strains": 50,
       "average_strain_price": 11.28,
-      "median_listing_price": 10.0
+      "median_listing_price": 10.0,
+      "median_cali_price": null
     },
     {
       "name": "Delft",
@@ -335,7 +2113,8 @@
       "active_listings": 39,
       "active_strains": 27,
       "average_strain_price": 12.15,
-      "median_listing_price": 11.0
+      "median_listing_price": 11.0,
+      "median_cali_price": 14.0
     },
     {
       "name": "Eindhoven",
@@ -344,7 +2123,8 @@
       "active_listings": 37,
       "active_strains": 33,
       "average_strain_price": 12.35,
-      "median_listing_price": 11.5
+      "median_listing_price": 11.5,
+      "median_cali_price": null
     }
   ]
 }

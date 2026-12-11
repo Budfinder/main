@@ -22,7 +22,7 @@ ErrorDocument 404 /404.html
   # Working files that the public pages never load: the SQLite database, the
   # shop CSV used by the admin, project notes and source, and hidden files
   # such as .DS_Store. They answer 404 rather than downloading.
-  RedirectMatch 404 (?i)\.(?:sqlite3?|db|py|pyc|md|cjs|bak|log)$
+  RedirectMatch 404 (?i)\.(?:sqlite3?|db|py|pyc|md|cjs|bak|log|ini)$
   RedirectMatch 404 (?i)^/database/csd\.csv$
   RedirectMatch 404 /\.(?!well-known/)
 </IfModule>

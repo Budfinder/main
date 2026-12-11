@@ -230,6 +230,25 @@
     return darkScore >= lightScore ? darkText : lightText;
   }
 
+  function mixHex(fromHex, toHex, amount) {
+    const from = hexToRgb(fromHex);
+    const to = hexToRgb(toHex);
+    return '#' + from.map((channel, index) => Math.round(channel + (to[index] - channel) * amount)
+      .toString(16).padStart(2, '0')).join('');
+  }
+
+  // Light themes use pale accents for fills; text in that colour needs a darker shade to stay readable.
+  const LIGHT_PANEL = '#fffaf1';
+  function readableText(color, backgrounds, towards, minimum = 4.5) {
+    const backgroundLums = backgrounds.map(relativeLuminance);
+    for (let step = 0; step <= 20; step += 1) {
+      const candidate = step ? mixHex(color, towards, step / 20) : color;
+      const lum = relativeLuminance(candidate);
+      if (Math.min(...backgroundLums.map(bg => contrastRatio(lum, bg))) >= minimum) return candidate;
+    }
+    return towards;
+  }
+
   function normaliseThemeKey(value) {
     const raw = String(value || '').trim();
     const lower = raw.toLowerCase();
@@ -325,6 +344,9 @@
     setCssVar('--control-muted', 'var(--muted)');
     setCssVar('--control-selected-bg', isClassic ? rgba(theme.accent, 0.14) : rgba(theme.accent, 0.22));
     setCssVar('--control-selected-border', rgba(theme.accent, isClassic ? 0.3 : 0.42));
+    const textBackgrounds = [theme.bgTop, theme.bgMid, theme.bgBottom, LIGHT_PANEL];
+    setCssVar('--accent-text', isClassic ? readableText(theme.accentStrong, textBackgrounds, theme.text) : theme.accent);
+    setCssVar('--secondary-text', isClassic ? readableText(theme.secondary, textBackgrounds, theme.text) : theme.secondary);
     setCssVar('--amber', theme.secondary);
     setCssVar('--amber-strong', theme.secondary);
     setCssVar('--green', theme.accent);
@@ -372,5 +394,6 @@
     applyTheme(readStoredTheme(), { save: false, dispatch: false });
   });
 
+  applyTheme(readStoredTheme(), { save: false, dispatch: false });
   onReady(bindSelectors);
 })();

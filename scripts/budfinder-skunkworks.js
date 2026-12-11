@@ -8,6 +8,8 @@
 
   const PROFILE_KEY = 'budfinder_skunkworks_v1';
   const SITE_DEFAULTS_KEY = 'budfinder_show_site_visits_ratings';
+  // Map experiment: a cone on the blue location dot showing which way you face.
+  const HEADING_CONE_KEY = 'budfinder_map_heading_cone';
   // Read the old preference once, then remove its former personal identifier.
   const LEGACY_SITE_KEY = ['budfinder_show_', 'ma', 'tt', '_visits_ratings'].join('');
   const STRAIN_KEYS = ['budfinder_strain_shelf', 'locate3_strain_shelf'];
@@ -107,6 +109,11 @@
     } catch (_) { return true; }
   }
   function writeSiteDefaults(storage, enabled) { storage.setItem(SITE_DEFAULTS_KEY, enabled ? 'true' : 'false'); }
+  /* Experiments stay off until this device turns them on. */
+  function readHeadingCone(storage) {
+    try { return storage.getItem(HEADING_CONE_KEY) === 'true'; } catch (_) { return false; }
+  }
+  function writeHeadingCone(storage, enabled) { storage.setItem(HEADING_CONE_KEY, enabled ? 'true' : 'false'); }
   function formatRadius(radiusKm) { return radiusKm < 1 ? `${Math.round(radiusKm * 1000)} m` : `${radiusKm} km`; }
   function isPopulated(storage) {
     const profile = parse(storage, PROFILE_KEY, null);
@@ -177,7 +184,7 @@
         candidate.isSavedStrain = wanted.has(strainKey);
         if (candidate.isSavedStrain) results.favourites.push(candidate);
         if (candidate.price !== null) {
-          const comparison = compareAverage(candidate.strain, candidate.price);
+          const comparison = compareAverage(candidate.strain, candidate.price, candidate.row);
           if (comparison && comparison.tone === 'cheaper' && Number.isFinite(comparison.average) && comparison.average > 0 &&
               Number.isFinite(comparison.diff) && comparison.diff < 0 && Number(comparison.sampleSize) >= 2) {
             const savingPercent = (-comparison.diff / comparison.average) * 100;
@@ -223,6 +230,6 @@
     return results;
   }
 
-  return { PROFILE_KEY, SITE_DEFAULTS_KEY, STRAIN_KEYS, LOCATION_KEYS, DEFAULTS, RADIUS_OPTIONS_KM, MIN_DEAL_SAVING_PERCENT, normalise, readStrains, writeStrains,
-    readLocations, writeLocations, locationKey, cleanProfile, readProfile, writeProfile, readSiteDefaults, writeSiteDefaults, formatRadius, isPopulated, distanceMeters, nearby };
+  return { PROFILE_KEY, SITE_DEFAULTS_KEY, HEADING_CONE_KEY, STRAIN_KEYS, LOCATION_KEYS, DEFAULTS, RADIUS_OPTIONS_KM, MIN_DEAL_SAVING_PERCENT, normalise, readStrains, writeStrains,
+    readLocations, writeLocations, locationKey, cleanProfile, readProfile, writeProfile, readSiteDefaults, writeSiteDefaults, readHeadingCone, writeHeadingCone, formatRadius, isPopulated, distanceMeters, nearby };
 });

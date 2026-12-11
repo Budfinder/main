@@ -261,3 +261,14 @@ class PriceHistoryExportTests(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class BenchmarkRoundingTests(unittest.TestCase):
+    def test_an_exact_half_cent_rounds_the_same_way_as_the_homepage_benchmark(self):
+        from price_history import _mean_of_cents
+        # Float maths makes (15.83 + 15.84) / 2 = 15.834999..., which rounded down.
+        self.assertEqual(_mean_of_cents([15.83, 15.84]), 15.84)
+        self.assertEqual(_mean_of_cents([15.81, 15.82]), 15.82, "half a cent goes to the even cent")
+        self.assertEqual(_mean_of_cents([15.82, 15.83]), 15.82)
+        self.assertEqual(_mean_of_cents([10, 10.01, 10.01]), 10.01)
+        self.assertEqual(_mean_of_cents([16.79]), 16.79)

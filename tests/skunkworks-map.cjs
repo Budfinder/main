@@ -26,7 +26,7 @@ function harness({failMenus=false}={}) {
   const offerings=[{shop_id:1,shop_name:'Alpha',shop_city:'Amsterdam',strain_name:'Gelato',base_type:'hybrid',price_amount:8,price_unit:'g',price_currency:'€',source_menu_date:'2026-10-01'}];
   const window={BudfinderSkunkworks:api,addEventListener(){}};
   const context=vm.createContext({window,document,navigator,localStorage,map,locations,favorites:[0],shelfStrainNames:['Gelato'],
-    strainAveragePricesByKey:new Map([['gelato',new Map([['€|g',{count:3}]])]]),
+    strainAveragePricesByKey:new Map([['gelato',new Map([['€|g|regular',{count:3}]])]]),
     normaliseText:value=>String(value).toLowerCase(),
     getAveragePriceComparisonForEntries:(_strain,entries)=>({tone:'cheaper',average:12,diff:entries[0].amount-12}),
     loadActiveOfferingsRows:async()=>{if(failMenus)throw new Error('offline');return offerings;},ensurePopupStrainIndex:async()=>true,isCoffeeShopLocation:loc=>loc.Coffeeshop,isClosedLocation:()=>false,isActiveOfferingRowAvailable:()=>true,

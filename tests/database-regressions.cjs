@@ -135,14 +135,14 @@ test('homepage rare finds opens a directory restricted to two or three distinct 
   h.navigate('database.html?mode=rare');
   h.context.applyInitialUrlState();
   h.context.renderDiscoveryBrowser();
-  assert.equal(h.elements.get('discovery-browser-count').textContent, '2 available');
+  assert.equal(h.elements.get('discovery-browser-count').textContent, '2 strains with menu records');
   const route = h.context.navigationUrlForCurrentState();
   h.navigate(route);
   h.context.applyInitialUrlState();
   h.context.setExploreFilters({ city: 'Breda' });
   h.context.renderDiscoveryBrowser();
   assert.equal(h.state.discoveryBrowser, 'rare');
-  assert.equal(h.elements.get('discovery-browser-count').textContent, '2 available');
+  assert.equal(h.elements.get('discovery-browser-count').textContent, '2 strains with menu records');
   const grid = h.elements.get('discovery-browser-grid').innerHTML;
   assert.match(grid, />Pair</);
   assert.match(grid, />Trio</);
@@ -604,12 +604,15 @@ test('old menus are named as such instead of looking unpriced, and posted dates 
   assert.equal(c.latestListingDateInfo([{ source_seen_at: '2026-09-04T10:00:00Z' }]).dated, false);
 });
 
-test('a strain page opens with its quick price answer and links to the full figures', () => {
+test('a strain page opens with key-figure tiles: lowest and where, typical with Cali apart, highest, shops', () => {
   const { context: c } = harness();
-  const listing = (shop, price, extra = {}) => ({ shop_id: shop, strain_name: 'Gelato', price_amount: price, price_unit: 'g', price_currency: '€', ...extra });
-  const listings = [listing(1, 7), listing(2, 12), listing(3, 20), listing(4, 9, { old_menu: 1 })];
-  const line = c.strainPriceLineHtml(c.priceProfileForListings(listings), listings);
-  assert.match(line, /<strong>From €7\/g<\/strong> · average €13\/g · 3 compared · 1 old menu · <a href="#strain-price-details">Price details<\/a>/);
+  const listing = (shop, price, extra = {}) => ({ shop_id: shop, shop_name: `Shop ${shop}`, shop_city: 'Utrecht', strain_name: 'Gelato', price_amount: price, price_unit: 'g', price_currency: '€', ...extra });
+  const listings = [listing(1, 7), listing(2, 12), listing(3, 20, { is_cali: 1 }), listing(5, 22, { is_cali: 1 }), listing(4, 9, { old_menu: 1 })];
+  const tiles = c.strainKpisHtml(c.priceProfileForListings(listings), listings, 5);
+  assert.match(tiles, /Lowest<\/span><strong class="menu-kpi-value">€7\/g<\/strong><small>Shop 1, Utrecht<\/small>/);
+  assert.match(tiles, /Typical price<\/span><strong class="menu-kpi-value">€9.50\/g<\/strong><small>Median listing · Cali €21\/g<\/small>/);
+  assert.match(tiles, /Highest<\/span><strong class="menu-kpi-value">€22\/g/);
+  assert.match(tiles, /Coffeeshops<\/span><strong class="menu-kpi-value">5<\/strong><small>4 compared · 1 old menu<\/small>/);
   const old = [listing(4, 9, { old_menu: 1 })];
-  assert.equal(c.strainPriceLineHtml(c.priceProfileForListings(old), old), '<p class="strain-price-line">Old menu · 0 compared · 1 old menu</p>');
+  assert.match(c.strainKpisHtml(c.priceProfileForListings(old), old, 1), /<strong class="menu-kpi-value">Old menu<\/strong>/);
 });

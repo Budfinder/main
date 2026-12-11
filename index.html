@@ -10,12 +10,13 @@
   <meta property="og:description" content="Search a strain, grower, coffeeshop, town or neighbourhood and explore matching coffeeshops across the Netherlands." />
   <meta property="og:type" content="website" />
   <meta property="og:url" content="https://budfinder.org/" />
-  <meta property="og:image" content="https://budfinder.org/static/images/budfinder-social.png" />
+  <meta property="og:image" content="https://budfinder.org/images/canal-flower-boat-social.jpg" />
   <meta property="og:image:width" content="1200" />
   <meta property="og:image:height" content="630" />
-  <meta property="og:image:alt" content="Budfinder Amsterdam map with a ranked coffeeshop result and walking route." />
+  <meta property="og:image:alt" content="A flower-covered boat on an Amsterdam canal, with a bridge and canal houses behind." />
   <meta name="twitter:card" content="summary_large_image" />
-  <meta name="twitter:image" content="https://budfinder.org/static/images/budfinder-social.png" />
+  <meta name="twitter:image" content="https://budfinder.org/images/canal-flower-boat-social.jpg" />
+  <meta name="twitter:image:alt" content="A flower-covered boat on an Amsterdam canal, with a bridge and canal houses behind." />
   <script type="application/ld+json">
     {
       "@context": "https://schema.org",
@@ -37,9 +38,10 @@
   <!-- Keep base styles before shared polish, followed by homepage overrides. -->
   <link rel="stylesheet" href="styles/budfinder-home-base.css?v=20261118-names1" />
   <link rel="stylesheet" href="styles/budfinder-polish.css?v=20261118-review1" />
-  <link rel="stylesheet" href="styles/budfinder-home-search.css?v=20261118-review1" />
-  <link id="budfinder-home-tlc" rel="stylesheet" href="styles/budfinder-home-layout.css?v=20261028-review2" />
-  <link rel="stylesheet" href="styles/budfinder-price-history.css?v=20261118-benchmark4" />
+  <link rel="stylesheet" href="styles/budfinder-home-search.css?v=20261118-contrast1" />
+  <link id="budfinder-home-tlc" rel="stylesheet" href="styles/budfinder-home-layout.css?v=20261121-boat2" />
+  <link rel="stylesheet" href="styles/budfinder-price-history.css?v=20261118-contrast1" />
+  <link rel="stylesheet" href="styles/budfinder-home-dashboard.css?v=20261121-dash2" />
 </head>
 <body class="has-floating-nav nav-floats-wide">
   <a class="skip-link" href="#home-search-input">Skip to search</a>
@@ -87,16 +89,14 @@
         <div class="hero-follow">
           <a class="intent-action" href="map.html?source=home&amp;intent=nearby">Coffeeshops near me</a>
           <a class="intent-action" href="/coffeeshops/">Browse by city</a>
-          <p class="availability-note">Menus are a guide: stock changes and shops may have unlisted items. <a href="#market-snapshot-title">How this works</a></p>
+          <p class="availability-note">Menus are a guide: stock changes and shops may have unlisted items. <a href="#dash-about-title">How this works</a></p>
         </div>
       </div>
 
-      <aside class="hero-media" aria-label="Budfinder map preview">
+      <aside class="hero-media" aria-label="Explore the coffeeshop map">
         <a class="hero-map-link" href="map.html" aria-label="Explore the coffeeshop map">
           <picture class="hero-image-card">
-            <source srcset="static/images/budfinder-hero.avif" type="image/avif" />
-            <source srcset="static/images/budfinder-hero.webp" type="image/webp" />
-            <img src="static/images/budfinder-hero.png" width="1672" height="941" loading="lazy" fetchpriority="low" alt="Budfinder map showing Amsterdam coffeeshop results and a walking route." onerror="this.onerror=null; this.src='images/budfinder-hero.png';" />
+            <img src="images/canal-flower-boat-640.webp" srcset="images/canal-flower-boat-640.webp 640w, images/canal-flower-boat-1200.webp 1200w" sizes="(min-width: 900px) min(45vw, 600px), 90vw" width="1448" height="1086" loading="lazy" alt="A flower-covered boat on an Amsterdam canal, with a bridge and church towers behind." />
           </picture>
           <span class="hero-caption" aria-hidden="true">
             <span>Explore the map →</span>
@@ -106,67 +106,109 @@
       </aside>
     </section>
 
-    <section class="home-discovery" aria-labelledby="home-discovery-title">
-      <div class="insights-head">
-        <div><span class="eyebrow">Explore menus</span><h2 id="home-discovery-title">Find somewhere worth a visit.</h2></div>
-        <p><a href="/coffeeshops/">Browse by city</a> · <a href="/strains/">All strains A–Z</a></p>
-      </div>
-      <div class="home-discovery-grid">
-        <article class="insight-panel location-price-panel">
-          <div class="location-price-head">
+    <section class="dash" aria-labelledby="dash-title">
+      <header class="dash-head">
+        <div>
+          <span class="eyebrow">Budfinder at a glance</span>
+          <h2 id="dash-title">What the menus say</h2>
+        </div>
+        <p class="dash-refresh">Database refreshed <strong id="snapshot-date">Loading…</strong> · <a href="#dash-about-title">How these figures work</a></p>
+      </header>
+
+      <div id="amsterdam-insights" class="dash-board">
+        <ul class="dash-kpis" aria-label="Key figures">
+          <li class="dash-kpi">
+            <img class="dash-kpi-icon" src="images/key-figures/shopfront.png" alt="" width="160" height="160" loading="lazy" />
+            <span class="dash-kpi-label">Coffeeshops with menus</span>
+            <strong id="catalog-shop-count" class="dash-kpi-value">Loading…</strong>
+            <small id="catalog-shop-label">shops with menus</small>
+          </li>
+          <li class="dash-kpi">
+            <img class="dash-kpi-icon" src="images/key-figures/menu-card.png" alt="" width="160" height="160" loading="lazy" />
+            <span class="dash-kpi-label">Menu listings</span>
+            <strong id="catalog-listing-count" class="dash-kpi-value">Loading…</strong>
+            <small id="catalog-listing-label">strain-and-price entries</small>
+          </li>
+          <li class="dash-kpi">
+            <img class="dash-kpi-icon" src="images/key-figures/leaf.png" alt="" width="160" height="160" loading="lazy" />
+            <span class="dash-kpi-label">Different strains</span>
+            <strong id="catalog-strain-count" class="dash-kpi-value">Loading…</strong>
+            <small>names on current menus</small>
+          </li>
+          <li class="dash-kpi is-feature">
+            <img class="dash-kpi-icon" src="images/key-figures/euro-price-tag.png" alt="" width="160" height="160" loading="lazy" />
+            <span id="home-average-label" class="dash-kpi-label">Typical price nationwide</span>
+            <strong id="home-average-price" class="dash-kpi-value">Loading…</strong>
+            <small id="home-average-short">Median listed price per gram</small>
+          </li>
+          <li class="dash-kpi">
+            <img class="dash-kpi-icon" src="images/botanical-sprig.webp" alt="" width="240" height="240" loading="lazy" />
+            <span class="dash-kpi-label">Most listed strain</span>
+            <strong id="home-top-strain" class="dash-kpi-value is-name">Loading…</strong>
+            <small id="home-top-strain-note">on the most menus</small>
+          </li>
+        </ul>
+
+        <article class="dash-panel dash-cities" aria-labelledby="dash-cities-title">
+          <div class="dash-panel-head">
             <div>
-              <span>Prices around the Netherlands</span>
-              <strong>Typical price in five cities</strong>
+              <span class="eyebrow">Prices around the Netherlands</span>
+              <h3 id="dash-cities-title">Typical price by city</h3>
+              <p id="dash-cities-note">Median listed price per gram in each city with menus.</p>
+            </div>
+            <div class="dash-toggle" role="group" aria-label="Order cities by">
+              <button type="button" data-city-sort="price" aria-pressed="true">Cheapest first</button>
+              <button type="button" data-city-sort="shops" aria-pressed="false">Most shops</button>
             </div>
           </div>
-          <div id="random-location-prices" class="location-price-grid" aria-live="polite">
-            <p class="location-price-empty">Loading location price averages…</p>
+          <div class="dash-cities-body">
+            <!-- The map repeats the list beside it for sighted readers; the list carries every value. -->
+            <figure class="dash-map" aria-hidden="true">
+              <div class="dash-map-frame">
+                <img src="images/netherlands-engraved.svg" alt="" width="1200" height="1400" loading="lazy" />
+                <svg id="dash-map-dots" class="dash-map-dots" viewBox="0 0 1200 1400" focusable="false">
+                  <defs>
+                    <pattern id="dash-hatch" width="10" height="10" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+                      <rect width="10" height="10" fill="#c2551d" />
+                      <line x1="0" y1="0" x2="0" y2="10" stroke="#f6efd6" stroke-width="3" />
+                    </pattern>
+                  </defs>
+                </svg>
+              </div>
+              <figcaption class="dash-map-legend">
+                <span><svg viewBox="0 0 20 20" width="14" height="14"><circle cx="10" cy="10" r="7" class="dash-dot is-below" /></svg> Below national typical</span>
+                <span><svg viewBox="0 0 20 20" width="14" height="14"><circle cx="10" cy="10" r="7" class="dash-dot is-about" /></svg> About typical</span>
+                <span><svg viewBox="0 0 20 20" width="14" height="14"><circle cx="10" cy="10" r="7" class="dash-dot is-above" /></svg> Above</span>
+                <span>Bigger dot: more shops</span>
+              </figcaption>
+            </figure>
+            <ol id="random-location-prices" class="dash-bars" aria-live="polite">
+              <li class="location-price-empty">Loading city prices…</li>
+            </ol>
           </div>
+          <a class="dash-panel-link" href="/coffeeshops/">Every city and its coffeeshops →</a>
         </article>
-        <article class="insight-panel market-list-card">
-          <span>Most widely listed strains</span>
-          <strong id="home-most-common">Loading…</strong>
+
+        <article class="dash-panel dash-strains" aria-labelledby="dash-strains-title">
+          <img class="dash-art" src="images/botanical-sprig.webp" alt="" width="72" height="72" loading="lazy" />
+          <span class="eyebrow">Most widely listed strains · <span id="home-most-common">Loading…</span></span>
+          <h3 id="dash-strains-title">On the most menus</h3>
           <p id="home-most-common-note">Ranked by the number of distinct shops with a menu listing in the database.</p>
-          <ol id="home-most-common-list" class="insight-list" aria-label="Most widely listed strains"></ol>
-          <a class="market-list-footer" href="database.html?browser=strains">Explore all strains →</a>
+          <ol id="home-most-common-list" class="dash-bars is-strains" aria-label="Most widely listed strains"></ol>
+          <a class="dash-panel-link" href="database.html?browser=strains">Explore all strains →</a>
         </article>
-        <article class="insight-panel market-list-card">
-          <span>Random 2–3 shop finds</span>
-          <strong id="home-rare-count">Loading…</strong>
+
+        <article class="dash-panel dash-rare" aria-labelledby="dash-rare-title">
+          <img class="dash-art" src="images/botanical-loupe.webp" alt="" width="72" height="72" loading="lazy" />
+          <span class="eyebrow">Random 2–3 shop finds</span>
+          <h3 id="dash-rare-title">Harder to find</h3>
+          <strong id="home-rare-count" class="dash-count">Loading…</strong>
           <p>Strains listed by two or three shops in Budfinder. Shuffled on each visit.</p>
           <ul id="home-rare-list" class="insight-list" aria-label="Random strains listed in two or three shops"></ul>
-          <a class="market-list-footer" href="database.html?mode=rare">Explore all 2–3 shop finds →</a>
+          <a class="dash-panel-link" href="database.html?mode=rare">Explore all 2–3 shop finds →</a>
         </article>
-      </div>
-    </section>
 
-    <section class="insights-panel market-snapshot" aria-labelledby="market-snapshot-title">
-      <div class="insights-head">
-        <div>
-          <span class="eyebrow">About the menu data</span>
-          <h2 id="market-snapshot-title">Coverage, prices and menu dates</h2>
-        </div>
-        <p>Database refreshed <strong id="snapshot-date">Loading…</strong>.</p>
-      </div>
-      <div id="amsterdam-insights" class="insights-grid market-signal-grid">
-        <article class="insight-panel coverage-panel">
-          <span>Data coverage</span>
-          <div class="coverage-counts">
-            <span><strong id="catalog-shop-count">Loading…</strong><small id="catalog-shop-label">shops with menus</small></span>
-            <span><strong id="catalog-listing-count">Loading…</strong><small id="catalog-listing-label">menu listings</small></span>
-          </div>
-          <details class="coverage-details">
-            <summary>How these figures work</summary>
-            <p id="coverage-definition">A menu listing is one strain-and-price entry from a shop's latest recorded menu. Menu dates vary, so check a menu before travelling for one item.</p>
-            <p id="coverage-filter-note" class="coverage-filter-note">Loading menu coverage…</p>
-          </details>
-        </article>
-        <a class="insight-panel market-signal-card" href="database.html">
-          <span id="home-average-label">Typical price nationwide</span>
-          <strong id="home-average-price">Loading…</strong>
-          <p id="home-average-note">Half of all listed prices are below this.</p>
-        </a>
-        <article id="price-history" class="price-history" aria-labelledby="price-history-title" aria-busy="true">
+        <article id="price-history" class="price-history dash-panel dash-history" aria-labelledby="price-history-title" aria-busy="true">
           <div class="price-history-head">
             <div>
               <span class="eyebrow">Menu price history</span>
@@ -214,10 +256,25 @@
           </details>
           <noscript><p>Enable JavaScript to load menu prices and price history.</p></noscript>
         </article>
+
+        <article class="dash-panel dash-about" aria-labelledby="dash-about-title">
+          <div class="dash-about-copy">
+            <span class="eyebrow">About the menu data</span>
+            <h3 id="dash-about-title">How these figures work</h3>
+            <p id="home-average-note">Half of all listed prices are below this.</p>
+            <p id="coverage-definition">A menu listing is one strain-and-price entry from a shop's latest recorded menu. Menu dates vary, so check a menu before travelling for one item.</p>
+            <p id="coverage-filter-note" class="coverage-filter-note">Loading menu coverage…</p>
+          </div>
+          <dl class="dash-release" aria-label="Release details">
+            <div><dt>App version</dt><dd id="app-version">Loading…</dd></div>
+            <div><dt>Site updated</dt><dd id="app-updated">Loading…</dd></div>
+            <div><dt>Database refreshed</dt><dd id="database-snapshot-date">Loading…</dd></div>
+          </dl>
+        </article>
       </div>
     </section>
 
-    <section class="updates-panel" aria-labelledby="updates-title">
+    <section class="updates-panel dash-updates" aria-labelledby="updates-title">
       <div class="updates-head">
         <div><span class="eyebrow">From Budfinder</span><h2 id="updates-title">Latest updates</h2></div>
         <p>News, new places and improvements to Budfinder.</p>
@@ -228,36 +285,17 @@
       <p id="home-updates-help" class="updates-scroll-hint" hidden></p>
     </section>
 
-    <section class="about-card release-status" aria-labelledby="release-status-title">
-      <span class="eyebrow">Release details</span>
-      <h2 id="release-status-title">Current version and data</h2>
-      <div class="version-grid">
-        <div class="version-box">
-          <span>App version</span>
-          <strong id="app-version">Loading…</strong>
-        </div>
-        <div class="version-box">
-          <span>Site updated</span>
-          <strong id="app-updated">Loading…</strong>
-        </div>
-        <div class="version-box">
-          <span>Database refreshed</span>
-          <strong id="database-snapshot-date">Loading…</strong>
-        </div>
-      </div>
-    </section>
-
     <p class="note">For adults 18+. Follow local laws and coffeeshop rules. <a href="/coffeeshops/">Coffeeshops by city</a> · <a href="/strains/">Strain prices A–Z</a></p>
   </main>
 
   <script src="scripts/budfinder-logos.js?v=20261118-thumbs1"></script>
-  <script src="scripts/budfinder-theme.js?v=20261028-review2"></script>
-  <script src="scripts/budfinder-page-settings.js?v=20261115-benchmark1"></script>
-  <script src="scripts/budfinder-data.js?v=20261031-usability1"></script>
+  <script src="scripts/budfinder-theme.js?v=20261121-early1"></script>
+  <script src="scripts/budfinder-page-settings.js?v=20261121-links1"></script>
+  <script src="scripts/budfinder-data.js?v=20261202-menufile1"></script>
   <script src="scripts/budfinder-search.js?v=20261118-menu-evidence1"></script>
-  <script src="scripts/budfinder-explore.js?v=20261028-explore1"></script>
-  <script src="scripts/budfinder-home.js?v=20261118-names1"></script>
+  <script src="scripts/budfinder-explore.js?v=20261118-journeys3"></script>
+  <script src="scripts/budfinder-home.js?v=20261211-v134"></script>
   <script src="scripts/budfinder-benchmark.js?v=20261118-benchmark2"></script>
-  <script src="scripts/budfinder-price-history.js?v=20261118-names1"></script>
+  <script src="scripts/budfinder-price-history.js?v=20261121-hours1"></script>
 </body>
 </html>

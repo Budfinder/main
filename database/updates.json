@@ -1,5 +1,23 @@
 [
   {
+    "id": 9,
+    "title": "Back!",
+    "body": "Had a lovely time over the weekend, visited the following new shops: Relax, Spirit, Happy Feelings, Balboa, Sky High, Trefpunt, The Reef, Jollygood, Central, het Geldese, Solo, Easy Times, and Tyson, along with a few old favourites.",
+    "category": "News",
+    "link_url": "",
+    "link_label": "",
+    "published_at_utc": "2026-11-30T20:08:02.685572+00:00"
+  },
+  {
+    "id": 8,
+    "title": "No Updates",
+    "body": "No updates this weekend, I'm visiting Amsterdam. Update early next week with a list of coffeeshops visited and what I thought",
+    "category": "News",
+    "link_url": "",
+    "link_label": "",
+    "published_at_utc": "2026-11-26T17:47:38.117733+00:00"
+  },
+  {
     "id": 7,
     "title": "New homepage layout and database search functionality",
     "body": "Nothing much more than that, nothing changed under the hood. Considering adding a blog for my trips...",

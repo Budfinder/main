@@ -109,7 +109,7 @@ test('deals use the map average, count shops once and ignore the old absolute pr
   context.strainAveragePricesByKey=context.buildStrainAveragePriceMap(eligible);
   const compareAverage=(name,amount)=>{
     const comparison=context.getAveragePriceComparisonForEntries(name,[{amount,currency:'€',unit:'g'}]);
-    const sample=context.strainAveragePricesByKey.get(skunk.normalise(name))?.get('€|g');
+    const sample=context.strainAveragePricesByKey.get(skunk.normalise(name))?.get('€|g|regular');
     return comparison && sample ? {...comparison,sampleSize:sample.count} : null;
   };
   const locations=[{index:0,loc:{name:'Shop 1',city:'Amsterdam',coords:[52.37,4.9],db_shop_id:1,visited:false}}];
@@ -125,9 +125,12 @@ test('deals use the map average, count shops once and ignore the old absolute pr
   assert.ok(!result.deals.some(item=>item.strain==='Rare'),'A single-shop strain has no comparable average');
   assert.ok(!result.deals.some(item=>item.strain==='Cheap But Above'),'Low price alone does not imply a deal');
   const withTypo=context.buildStrainAveragePriceMap([...eligible,row(4,'Premium',1.5,{price_check:'below_floor'})]);
-  assert.equal(withTypo.get(skunk.normalise('Premium')).get('€|g').count,2,'A price marked for checking never joins the map average');
+  assert.equal(withTypo.get(skunk.normalise('Premium')).get('€|g|regular').count,2,'A price marked for checking never joins the map average');
   const withOldMenu=context.buildStrainAveragePriceMap([...eligible,row(5,'Premium',30,{old_menu:1})]);
-  assert.equal(withOldMenu.get(skunk.normalise('Premium')).get('€|g').count,2,'A menu over a year old never joins the map average');
+  assert.equal(withOldMenu.get(skunk.normalise('Premium')).get('€|g|regular').count,2,'A menu over a year old never joins the map average');
+  const withCali=context.buildStrainAveragePriceMap([...eligible,row(6,'Premium',30,{is_cali:1}),row(7,'Premium',32,{is_cali:1})]);
+  assert.equal(withCali.get(skunk.normalise('Premium')).get('€|g|regular').count,2,'Cali listings never join the regular average');
+  assert.equal(withCali.get(skunk.normalise('Premium')).get('€|g|cali').average,31,'Cali listings have their own average');
 });
 
 test('deal threshold, sample size and date preference rank transparent leads', () => {

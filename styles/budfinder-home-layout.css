@@ -80,8 +80,13 @@
 .hero-search-first .hero-image-card img {
   height: auto;
   max-height: none;
-  aspect-ratio: 1672 / 941;
+  aspect-ratio: 1448 / 1086; /* the flower boat picture's own shape, so none of it is cut off */
   object-fit: contain;
+}
+
+/* On tablets the picture sits under the search; a 4:3 picture at full width would push the dashboard far down. */
+@media (min-width: 681px) and (max-width: 980px) {
+  .hero-search-first .hero-map-link { width: 100%; max-width: 560px; margin-inline: auto; }
 }
 
 .hero-search .search-row {
@@ -259,6 +264,9 @@
 .home-discovery-grid .insight-panel > strong { display: block; margin-top: 8px; font-size: 24px; }
 .home-discovery-grid .insight-panel > p { color: var(--muted); font-size: 14px; line-height: 1.6; }
 .home-discovery-grid .insight-item span { font-size: 13px; }
+.market-list-card { grid-template-columns: minmax(0, 1fr) auto; }
+.market-list-card > :is(p, ol, ul, a) { grid-column: 1 / -1; }
+.market-card-art { grid-column: 2; grid-row: 1 / span 2; align-self: center; width: clamp(54px, 6vw, 72px); height: auto; margin-inline-start: 12px; }
 @media (max-width: 680px) {
   .home-discovery { padding: 12px 0; }
   .home-discovery-grid { grid-template-columns: minmax(0, 1fr); gap: 14px; }

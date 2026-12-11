@@ -427,9 +427,9 @@
 }
 
 .price-history-readout .price-history-change[data-trend="down"] {
-  color: var(--accent);
+  color: var(--accent-text, var(--accent));
 }
 
 .price-history-readout .price-history-change[data-trend="up"] {
-  color: var(--amber, #f0b854);
+  color: var(--secondary-text, var(--amber, #f0b854));
 }

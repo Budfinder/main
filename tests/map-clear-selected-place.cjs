@@ -42,7 +42,7 @@ function harness() {
     L: { point: () => ({}) },
     rememberMapFilterState() {}, clearRouteUi() {}, refreshDestinationCards() {}, refreshSelectedMarkerIcons() {},
     syncClearSelectionToggle() {}, schedulePersistMapSession() { persisted += 1; },
-    updateControlsSummary() {}
+    updateControlsSummary() {}, syncMapTarget() {}
   });
   // Avoid Leaflet projection in this test while retaining the real asynchronous callback.
   context.isCompactMobileLayout = () => false;

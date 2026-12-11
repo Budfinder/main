@@ -86,9 +86,22 @@ class StrainPickerTests(unittest.TestCase):
                        'id="grower_suggestions"', '/static/entry-helpers.js', 'fixture-menu', 'data-entry-weight="3.5"']:
             self.assertIn(marker, page)
         entry_id = self.c.execute('SELECT id FROM menu_entries WHERE shop_id=1 ORDER BY id LIMIT 1').fetchone()[0]
+        # A Dutch grower's listings aren't Cali, so neither form may tick Cali for it.
+        self.c.execute("DELETE FROM shop_offerings")
+        strain_id = self.c.execute('SELECT MIN(id) FROM strains').fetchone()[0]
+        for weight, grower, cali in ((1, 'Q Farms', 0), (3.5, 'Wizard Trees', 1)):
+            self.c.execute('''INSERT OR REPLACE INTO shop_offerings(shop_id, strain_id, base_type, is_cali, is_legal, grower,
+                              price_currency, price_amount, price_unit, package_price_amount, package_weight_g, notes, status,
+                              last_seen_at_utc, created_at, updated_at)
+                              VALUES(1, ?, 'hybrid', ?, 0, ?, '€', 10, 'g', 10, ?, '', 'active', '', '', '')''',
+                           (strain_id, cali, grower, weight))
+        self.c.commit()
+        expected = 'growerCali: {"Q Farms": false, "Wizard Trees": true}'
         response = client.get(f'/shop/1/entry/{entry_id}/edit')
         self.assertEqual(response.status_code, 200)
         edit = response.get_data(as_text=True)
+        self.assertIn(expected, edit)
+        self.assertIn(expected, client.get('/shop/1').get_data(as_text=True))
         for marker in ['id="entryEditForm"', 'id="grower_suggestions"', 'aria-controls="strain_suggestions"',
                        'name="grower_choice" value="custom"', '/static/entry-helpers.js']:
             self.assertIn(marker, edit)

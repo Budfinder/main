@@ -89,7 +89,7 @@
       <title id="price-chart-title">${escape(scope)} recorded average price per gram</title>
       <desc id="price-chart-desc">${escape(dateLabel(points[0].date))} to ${escape(dateLabel(points.at(-1).date))}. The line connects recorded observations. An incomplete latest benchmark is identified in the chart status. Prices between markers are unknown. Use the table below for all values.</desc>
       <defs><linearGradient id="price-history-fill" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="currentColor" stop-opacity=".17"/><stop offset="100%" stop-color="currentColor" stop-opacity="0"/></linearGradient></defs>
-      ${ticks.map(tick => `<line class="price-history-grid" x1="${box.left}" x2="${box.right}" y1="${tick.y}" y2="${tick.y}"/><text class="price-history-axis" x="${box.left - 10}" y="${tick.y + 4}" text-anchor="end">€${Number(tick.value.toFixed(2))}</text>`).join('')}
+      ${ticks.map(tick => `<line class="price-history-grid" x1="${box.left}" x2="${box.right}" y1="${tick.y}" y2="${tick.y}"/><text class="price-history-axis" x="${box.left - 10}" y="${tick.y + 4}" text-anchor="end">€${tick.value.toFixed(2)}</text>`).join('')}
       ${xTicks.map(tick => `<text class="price-history-axis" x="${tick.x}" y="${height - 10}" text-anchor="${tick.anchor}">${escape(tick.label)}</text>`).join('')}
       ${traces.map(trace => `<g class="price-history-shop-trace"><title>${escape(trace.name)}</title><path d="${path(trace.points)}"/></g>`).join('')}
       ${segments.filter(segment => segment.length > 1).map(segment => `<path d="${path(segment)} L${segment.at(-1).x},${box.bottom} L${segment[0].x},${box.bottom} Z" fill="url(#price-history-fill)"/><path class="price-history-line" d="${path(segment)}"/>`).join('')}

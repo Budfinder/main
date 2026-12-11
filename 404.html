@@ -6,19 +6,20 @@
   <title>Page not found | Budfinder</title>
   <meta name="robots" content="noindex" />
   <link rel="icon" type="image/x-icon" href="/images/budfinder-badge-v3.ico" />
-  <link rel="stylesheet" href="/styles/budfinder-static.css?v=20261118-static1" />
+  <link rel="stylesheet" href="/styles/budfinder-polish.css?v=20261118-review1" />
+  <link rel="stylesheet" href="/styles/budfinder-static.css?v=20261121-theme1" />
+  <script src="/scripts/budfinder-theme.js?v=20261121-early1"></script>
+  <script src="/scripts/budfinder-page-settings.js?v=20261121-links1" defer></script>
 </head>
 <body>
-  <header class="site-header">
-    <a class="brand" href="/"><img src="/images/budfinder-badge-v3-96.webp" width="36" height="36" alt="" /> Budfinder</a>
-    <nav aria-label="Main navigation">
-      <a href="/">Home</a>
-      <a href="/map.html">Map</a>
-      <a href="/database.html">Menus &amp; prices</a>
-    </nav>
-  </header>
-  <main>
-    <header class="hero">
+  <a class="skip-link" href="#content">Skip to content</a>
+  <nav class="app-mode-toggle" aria-label="Main navigation">
+    <a href="/">Home</a><a href="/map.html">Map</a><a href="/database.html">Menus &amp; prices</a><a href="#settings" data-budfinder-settings-toggle>Settings</a>
+  </nav>
+  <main id="content">
+    <a class="brand budfinder-brand-lockup" href="/" aria-label="Budfinder home"><span class="budfinder-brand-mark" aria-hidden="true"></span><span class="budfinder-brand-name">Budfinder</span></a>
+    <header class="hero hero-split not-found">
+      <div>
       <p class="eyebrow">Error 404</p>
       <h1>This page isn’t on the menu</h1>
       <p class="lead">The link may be old, or the shop or strain may have left the menus. Try a search instead.</p>
@@ -32,6 +33,8 @@
         <a class="button" href="/coffeeshops/">Coffeeshops by city</a>
         <a class="button" href="/strains/">Strains A–Z</a>
       </div>
+      </div>
+      <img class="not-found-art" src="/images/lost-skunk-404.webp" alt="" width="600" height="450" decoding="async">
     </header>
   </main>
   <footer class="site-footer">

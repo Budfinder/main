@@ -238,7 +238,15 @@ test('one- and three-month ranges start with their first recorded benchmark poin
   const data = JSON.parse(fs.readFileSync(require.resolve('../database/price_history.json'), 'utf8'));
   const app = harness({ data });
   await app.ready;
-  for (const [button, expected] of [[app.buttons[1], '27 Aug'], [app.buttons[0], '26 Oct']]) {
+  // The published history grows with every export, so the expected first
+  // date is worked out from the same data rather than written in.
+  const history = normaliseData(data);
+  const firstLabel = period => {
+    const first = selectPoints(history.series[0], period, history.latest).find(row => row.average_price != null);
+    assert.ok(first, `No recorded price in the ${period}-day range`);
+    return new Date(`${first.date}T00:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
+  };
+  for (const [button, expected] of [[app.buttons[1], firstLabel('90')], [app.buttons[0], firstLabel('30')]]) {
     app.get('price-history-ranges').dispatch('click', { target: button });
     const svg = app.get('price-history-plot').innerHTML;
     const first = svg.match(/class="price-history-dot" cx="([^"]+)"/);

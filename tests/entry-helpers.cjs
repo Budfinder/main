@@ -62,7 +62,8 @@ function harness({ memory = new Map(), shopId = 1, menuRevision = 'menu-a', edit
     fields.get('strain_name').value = 'Existing flower'; fields.get('package_price_amount').value = '50';
     fields.get('grower_custom').value = 'Amsterdam Genetics'; radios[2].checked = true;
   }
-  const api = attach({ form, shopId, menuRevision, editing, growers: ['Doja', 'Wizard Trees', 'Amsterdam Genetics'],
+  const api = attach({ form, shopId, menuRevision, editing, growers: ['Doja', 'Wizard Trees', 'Amsterdam Genetics', 'Q Farms'],
+    growerCali: { Doja: true, 'Wizard Trees': true, 'Q Farms': false },
     endpoint: '/api/strain_suggest', onPriceChange() {}, onNameInput() {} });
   return { ids, fields, radios, weights, doc, memory, form, api, get: name => fields.get(name), id: name => ids.get(name) };
 }
@@ -70,7 +71,31 @@ function harness({ memory = new Map(), shopId = 1, menuRevision = 'menu-a', edit
 const settle = () => new Promise(resolve => setImmediate(resolve));
 const typeGrower = (h, value) => { h.get('grower_custom').focus(); h.get('grower_custom').value = value; h.get('grower_custom').dispatch('input'); };
 
-test('typing or selecting a grower enables Cali, with a persistent manual override', () => {
+test('a Dutch grower never becomes Cali, and clears a tick left by the grower before', () => {
+  const h = harness();
+  typeGrower(h, 'q farms');
+  assert.equal(h.get('is_cali').checked, false);
+  typeGrower(h, 'Wizard Trees');
+  assert.equal(h.get('is_cali').checked, true);
+  assert.match(h.id('grower_cali_hint').textContent, /Cali selected/);
+  typeGrower(h, 'Q Farms');
+  assert.equal(h.get('is_cali').checked, false);
+  assert.equal(h.id('grower_cali_hint').textContent, '');
+  // Ticking it by hand still wins.
+  h.get('is_cali').checked = true; h.get('is_cali').dispatch('change');
+  assert.equal(harness({ memory: h.memory }).get('is_cali').checked, true);
+});
+
+test('a grower with no listings yet leaves the Cali tick alone', () => {
+  const h = harness();
+  typeGrower(h, 'Brand New Grower');
+  assert.equal(h.get('is_cali').checked, false);
+  h.get('is_cali').checked = true; h.get('is_cali').dispatch('change');
+  typeGrower(h, 'Another New Grower');
+  assert.equal(h.get('is_cali').checked, true);
+});
+
+test('a Cali grower enables Cali, with a persistent manual override', () => {
   const h = harness();
   typeGrower(h, 'Wizard Trees');
   assert.equal(h.get('is_cali').checked, true);

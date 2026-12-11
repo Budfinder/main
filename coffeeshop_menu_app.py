@@ -525,6 +525,7 @@ def atomic_write_csv_rows(
             writer = csv.DictWriter(f, fieldnames=fieldnames, extrasaction="ignore")
             writer.writeheader()
             writer.writerows(rows)
+        os.chmod(temp_path, 0o644)  # temp files start private; the web server must be able to read uploads
         os.replace(temp_path, path)
     finally:
         if temp_path and os.path.exists(temp_path):
@@ -548,6 +549,7 @@ def atomic_json_dump(path: str, data: Any) -> None:
             temp_path = f.name
             json.dump(data, f, ensure_ascii=False, indent=2)
             f.write("\n")
+        os.chmod(temp_path, 0o644)  # temp files start private; the web server must be able to read uploads
         os.replace(temp_path, path)
     finally:
         if temp_path and os.path.exists(temp_path):
@@ -1070,6 +1072,15 @@ def _home_source_token(value: Any) -> str:
     return re.sub(r"[^a-z0-9]+", "", decoded)
 
 
+def _home_menu_file_token(image_url: Any) -> str:
+    """The menu image's own file name as a token, leaving out the folder it sits in.
+
+    coffeeshopmenus.org keeps a successor's menus in the old shop's folder (Tyson 2.0's
+    are under Softland/), so only a file named after a closed shop marks its old menu."""
+    path = str(image_url or "").split("?", 1)[0].split("#", 1)[0]
+    return _home_source_token(path.rsplit("/", 1)[-1])
+
+
 def _home_unavailable_shop_ids(shops: List[Dict[str, Any]]) -> set:
     """Share publication exclusions between current and historical averages."""
     unavailable_statuses = {"closed", "archived", "archive", "previous", "old", "error", "failed"}
@@ -1085,7 +1096,7 @@ def _home_unavailable_shop_ids(shops: List[Dict[str, Any]]) -> set:
     }
 
     def source_conflicts(shop: Dict[str, Any]) -> bool:
-        source = _home_source_token(shop.get("image_url"))
+        source = _home_menu_file_token(shop.get("image_url"))
         if not source:
             return False
         own_tokens = {
@@ -1196,7 +1207,10 @@ def _home_summary(
         # jump in the chart. The homepage shows the median instead.
         rows_by_strain = strain_rows(rows, compared_only=False)
         averages = [row["average_price"] for row in rows_by_strain if row["average_price"] is not None]
-        compared = listing_prices(rows)
+        # Cali imports cost about twice as much, so they get their own typical price.
+        regular = listing_prices([row for row in rows if int(row.get("is_cali") or 0) != 1])
+        cali = listing_prices([row for row in rows if int(row.get("is_cali") or 0) == 1])
+        compared = regular or cali
         return {
             "source_shop_records": source_shop_count,
             "active_shops": len({str(row.get("shop_id")) for row in rows if row.get("shop_id") is not None}),
@@ -1206,6 +1220,8 @@ def _home_summary(
             # The homepage headline: what a typical menu listing costs.
             "median_listing_price": median(compared),
             "median_listing_count": len(compared),
+            "median_cali_price": median(cali) if regular and cali else None,
+            "median_cali_count": len(cali) if regular else 0,
         }
 
     amsterdam_rows = [
@@ -1259,6 +1275,7 @@ def _home_summary(
                 "active_strains": summary["active_strains"],
                 "average_strain_price": summary["average_strain_price"],
                 "median_listing_price": summary["median_listing_price"],
+                "median_cali_price": summary["median_cali_price"],
             }
         )
     location_summaries.sort(key=lambda row: (-int(row["active_listings"]), str(row["name"]).lower()))
@@ -1287,7 +1304,8 @@ def _home_summary(
         "exported_at_utc": exported_at_utc,
         "latest_menu_signal_utc": latest_menu_signal,
         "definitions": {
-            "median_listing_price": "The middle per-gram price across the compared listings in that scope (likely typos and menus over a year old are left out).",
+            "median_listing_price": "The middle per-gram price across the compared non-Cali listings in that scope (likely typos and menus over a year old are left out).",
+            "median_cali_price": "The same for Cali listings, which are priced apart.",
             "median_listing_count": "How many listings that median is taken from.",
             "active_shop": "An open, visible shop with at least one current menu listing.",
             "active_listing": "One current strain-and-price row from an active shop.",
@@ -1297,7 +1315,9 @@ def _home_summary(
         "network": network,
         "top_strains": common_strains,
         "rare_strain_count": len(rare_pool),
-        "rare_strains": rare_pool[:30],
+        # The whole pool: the homepage picks five at random, so a cut here
+        # would only ever show the start of the alphabet.
+        "rare_strains": rare_pool,
         "locations": location_summaries,
     }
 
@@ -1338,7 +1358,7 @@ def build_public_search_index(
     }
 
     def source_conflicts(row: Dict[str, Any]) -> bool:
-        source = _home_source_token(row.get("image_url"))
+        source = _home_menu_file_token(row.get("image_url"))
         if not source:
             return False
         own_tokens = {
@@ -1862,12 +1882,145 @@ def build_static_pages_after_export(out_dir: str) -> str:
     if os.path.basename(os.path.abspath(out_dir)) != "database" or not os.path.exists(os.path.join(site_root, "index.html")):
         return "Static pages skipped (export folder is not the website's database/ folder)."
     try:
+        import importlib
         import build_static_pages
+        # The admin app runs for days; reload so pages always come from the builder on disk,
+        # not the copy loaded at start-up (a stale copy once skipped the release list).
+        build_static_pages = importlib.reload(build_static_pages)
         counts = build_static_pages.build(Path(site_root))
     except Exception as exc:  # pragma: no cover - reported to the admin instead
         return f"Static pages were not rebuilt: {exc}"
     return (f"Static pages rebuilt: {counts['cities']} cities, {counts['shops']} shops, "
             f"{counts['strains']} strains; sitemap has {counts['sitemap_urls']} URLs.")
+
+
+# -----------------------------------------------------------------------------
+# Readable dates for admin pages
+# -----------------------------------------------------------------------------
+
+def parse_iso_date(value: Any) -> Optional[Any]:
+    """The calendar date in '2026-10-14' or '2026-10-14T09:22:10+00:00'; None when blank or invalid."""
+    text = str(value or "").strip()[:10]
+    try:
+        return datetime.strptime(text, "%Y-%m-%d").date()
+    except ValueError:
+        return None
+
+
+def nice_date(value: Any) -> str:
+    """'14 Oct 2026' for a date or ISO timestamp, 'Unknown' when missing."""
+    parsed = value if hasattr(value, "strftime") else parse_iso_date(value)
+    return f"{parsed.day} {parsed.strftime('%b %Y')}" if parsed else "Unknown"
+
+
+def menu_age(days: Optional[int]) -> str:
+    """'3 days', '5 weeks', '13 months', '2 years'."""
+    if days is None:
+        return "–"
+    if days < 14:
+        return f"{days} day{'' if days == 1 else 's'}"
+    if days < 60:
+        return f"{days // 7} weeks"
+    if days < 730:
+        return f"{days // 30} months"
+    return f"{days // 365} years"
+
+
+# -----------------------------------------------------------------------------
+# Publishing to budfinder.org (runs scripts/upload_site.py in the background)
+# -----------------------------------------------------------------------------
+
+PUBLISH_LOG = "publish.log"   # beside index.html; the server refuses .log files
+PUBLISH_PID = ".publish.pid"
+_PUBLISH_PROCESSES: Dict[str, subprocess.Popen] = {}
+
+
+def _upload_site_module(base_dir: str):
+    scripts = os.path.join(base_dir, "scripts")
+    if scripts not in sys.path:
+        sys.path.insert(0, scripts)
+    import upload_site
+    return upload_site
+
+
+def _site_url(base_dir: str) -> str:
+    import configparser
+    parser = configparser.ConfigParser()
+    parser.read(os.path.join(base_dir, "upload_settings.ini"), encoding="utf-8")
+    return (parser.get("site", "url", fallback="") or "https://budfinder.org").strip().rstrip("/")
+
+
+def publish_running(base_dir: str) -> bool:
+    process = _PUBLISH_PROCESSES.get(base_dir)
+    if process is not None:
+        return process.poll() is None
+    # Started before an automatic restart: fall back to the process id it left behind.
+    try:
+        pid = int(Path(base_dir, PUBLISH_PID).read_text(encoding="utf-8").strip())
+        os.kill(pid, 0)
+    except (OSError, ValueError):
+        return False
+    return True
+
+
+def publish_log(base_dir: str, lines: int = 80) -> List[str]:
+    try:
+        text = Path(base_dir, PUBLISH_LOG).read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return []
+    return text.splitlines()[-lines:]
+
+
+def last_publish_outcome(base_dir: str) -> Dict[str, str]:
+    """What the most recent publish ended with, read from its log."""
+    path = Path(base_dir, PUBLISH_LOG)
+    log = publish_log(base_dir, 400)
+    if not log:
+        return {}
+    when = datetime.fromtimestamp(path.stat().st_mtime).strftime("%d %b %Y, %H:%M")
+    if publish_running(base_dir):
+        return {"state": "running", "when": when, "text": "Publishing now…"}
+    if any(line.startswith("Done:") for line in log):
+        return {"state": "good", "when": when, "text": "Published; the live site matched."}
+    if any("already up to date" in line for line in log):
+        return {"state": "good", "when": when, "text": "Nothing needed publishing."}
+    return {"state": "bad", "when": when, "text": "The last publish didn't finish; see its log."}
+
+
+def publish_status(base_dir: str) -> Dict[str, Any]:
+    """How far the live site is behind this computer's latest release. Uploads nothing."""
+    status: Dict[str, Any] = {"running": publish_running(base_dir), "last": last_publish_outcome(base_dir)}
+    try:
+        upload_site = _upload_site_module(base_dir)
+        local = json.loads(Path(base_dir, "database", "release.json").read_text(encoding="utf-8"))["files"]
+        live = upload_site.read_live_release(_site_url(base_dir))
+        uploads, deletions = upload_site.plan(local, live)
+        status.update(changes=len(uploads), deletions=len(deletions),
+                      up_to_date=not uploads and not deletions and live == local)
+    except SystemExit as stop:
+        status["error"] = str(stop)
+    except Exception as error:  # network, missing release: show it rather than fail the page
+        status["error"] = f"Couldn't compare with the live site ({error})."
+    return status
+
+
+def start_publish(base_dir: str) -> bool:
+    """Start the one-command upload in the background; False if one is already running."""
+    if publish_running(base_dir):
+        return False
+    log = open(Path(base_dir, PUBLISH_LOG), "w", encoding="utf-8")
+    log.write(f"Publishing started {datetime.now().strftime('%d %b %Y, %H:%M')}\n")
+    log.flush()
+    process = subprocess.Popen(
+        [sys.executable, os.path.join(base_dir, "scripts", "upload_site.py")],
+        cwd=base_dir, stdout=log, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
+        env={**os.environ, "PYTHONUNBUFFERED": "1"},
+        start_new_session=True,  # no terminal: a missing password fails clearly instead of waiting
+    )
+    log.close()
+    Path(base_dir, PUBLISH_PID).write_text(str(process.pid), encoding="utf-8")
+    _PUBLISH_PROCESSES[base_dir] = process
+    return True
 
 
 def load_price_benchmark(conn: sqlite3.Connection, out_dir: str) -> List[int]:
@@ -3859,6 +4012,30 @@ th { color: var(--muted); font-weight: 700; position: sticky; top: 0; background
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 14px;
 }
+.menuGrid.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+@media (max-width: 980px) { .menuGrid.three { grid-template-columns: 1fr; } }
+
+/* Home page to-do list: what needs attention first, cleared items fade back. */
+.todo { display: grid; gap: 6px; }
+.todoRow {
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: rgba(255,255,255,.03);
+}
+.todoCount { font-size: 22px; font-weight: 800; text-align: right; color: var(--warn); font-variant-numeric: tabular-nums; }
+.todoRow.info .todoCount { color: var(--muted); }
+.todoLabel { font-weight: 700; }
+.todoLabel .small { display: block; font-weight: 400; }
+.todoRow.clear { opacity: .55; }
+.todoRow.clear .todoCount { color: var(--good); }
+details.card > summary { padding: 12px 14px; font-weight: 800; cursor: pointer; }
+details.card > .cardBody { padding-top: 0; }
+.pill.active { border-color: var(--accent); color: var(--accent); }
 
 pre.log {
   margin: 0;
@@ -4106,7 +4283,7 @@ PAGE_TMPL = """
                   <div id="grower_suggestions" class="strainSuggestions" role="listbox" aria-label="Matching growers" hidden></div>
                 </div>
                 <div id="grower_picker_status" class="small" role="status" aria-live="polite"></div>
-                <div id="grower_cali_hint" class="small" aria-live="polite">Choosing a grower selects Cali; you can untick it.</div>
+                <div id="grower_cali_hint" class="small" aria-live="polite">Cali is ticked only for growers whose listings are mostly Cali.</div>
               </div>
 
               <div style="margin-top:12px;">
@@ -4250,7 +4427,7 @@ PAGE_TMPL = """
   </div>
 
 <script src="{{ url_for('static', filename='strain-picker.js') }}?v=20261026-2"></script>
-<script src="{{ url_for('static', filename='entry-helpers.js') }}?v=20261026"></script>
+<script src="{{ url_for('static', filename='entry-helpers.js') }}?v=20261211"></script>
 <script>
   function navTo(url) { window.location.href = url; }
 
@@ -4619,7 +4796,7 @@ PAGE_TMPL = """
       form: document.getElementById('entryForm'),
       shopId: {{ current_shop_id|tojson }},
       menuRevision: {{ menu_revision|tojson }},
-      growers: {{ known_growers|tojson }},
+      growers: {{ known_growers|tojson }}, growerCali: {{ grower_cali|tojson }},
       endpoint: {{ url_for('api_strain_suggest')|tojson }},
       onSuggestedType: item => applySuggestedType(item.name_display, [item]),
       onNameInput: () => showTypeHint(''),
@@ -4714,7 +4891,7 @@ EDIT_TMPL = """
                 <div id="grower_suggestions" class="strainSuggestions" role="listbox" aria-label="Matching growers" hidden></div>
               </div>
               <div id="grower_picker_status" class="small" role="status" aria-live="polite"></div>
-              <div id="grower_cali_hint" class="small" aria-live="polite">Choosing a grower selects Cali; you can untick it.</div>
+              <div id="grower_cali_hint" class="small" aria-live="polite">Cali is ticked only for growers whose listings are mostly Cali.</div>
             </div>
           </div>
 
@@ -4765,7 +4942,7 @@ EDIT_TMPL = """
     </div>
   </div>
   <script src="{{ url_for('static', filename='strain-picker.js') }}?v=20261026-2"></script>
-  <script src="{{ url_for('static', filename='entry-helpers.js') }}?v=20261026"></script>
+  <script src="{{ url_for('static', filename='entry-helpers.js') }}?v=20261211"></script>
   <script>
     const packagePriceAmount = document.getElementById('package_price_amount');
     const packageWeightChoice = document.getElementById('package_weight_choice');
@@ -4795,7 +4972,7 @@ EDIT_TMPL = """
     updateNormalisedPriceHint();
     window.BudfinderEntryHelpers.attach({
       form: document.getElementById('entryEditForm'), editing: true,
-      shopId: {{ shop_id|tojson }}, growers: {{ known_growers|tojson }},
+      shopId: {{ shop_id|tojson }}, growers: {{ known_growers|tojson }}, growerCali: {{ grower_cali|tojson }},
       endpoint: {{ url_for('api_strain_suggest')|tojson }},
       onPriceChange: updateNormalisedPriceHint,
     });
@@ -4819,7 +4996,7 @@ QUEUE_TMPL = """
       <div class="logo"></div>
       <div>
         Menu queue
-        <div class="small">New menus to process, plus scraper errors</div>
+        <div class="small">New menus, scraper errors and menus over a year old</div>
       </div>
     </div>
     <div class="btnrow">
@@ -4831,44 +5008,114 @@ QUEUE_TMPL = """
   <div style="padding: 14px; overflow:auto;">
     <div class="card" style="max-width: 1100px; margin: 0 auto;">
       <div class="cardBody">
-        <div class="msg">
-          <div style="font-weight:800; margin-bottom:6px;">What is this page?</div>
-          <div class="small">
-            <b>new</b> = the scraper detected a changed menu image you haven't processed yet.<br>
-            <b>error</b> = the scraper couldn't find or download a menu image for that shop.
-          </div>
+        <div class="msg small">
+          <b>new</b>: the scraper found a changed menu you haven't entered yet.
+          <b>error</b>: the scraper couldn't download that shop's menu.
+          <b>over a year old</b>: the newest menu the shop has posted is more than a year old, so the site
+          shows it but leaves it out of comparisons. Newest problems first, then the oldest menus.
         </div>
 
-        <div style="display:flex; gap:10px; margin-top:12px; flex-wrap:wrap;">
+        <div style="display:flex; gap:10px; margin-top:12px; flex-wrap:wrap; align-items:center;">
           <span class="pill warn">new: {{ counts.new }}</span>
           <span class="pill bad">error: {{ counts.error }}</span>
-          <span class="pill good">processed: {{ counts.processed }}</span>
+          <span class="pill warn">over a year old: {{ counts.old }}</span>
+          <span class="pill good">up to date: {{ counts.current }}</span>
+          <span style="flex:1"></span>
+          <a class="pill{{ ' active' if view == 'attention' }}" href="{{ url_for('queue') }}">Needs attention ({{ counts.attention }})</a>
+          <a class="pill{{ ' active' if view == 'all' }}" href="{{ url_for('queue', view='all') }}">All menus ({{ counts.all }})</a>
         </div>
 
         <div class="tableWrap" style="margin-top:12px; max-height: 70vh;">
           <table>
             <thead>
-              <tr><th>Shop</th><th>Status</th><th>Fetched</th></tr>
+              <tr><th>Shop</th><th>Status</th><th>Menu dated</th><th>Age</th><th>Last checked</th></tr>
             </thead>
             <tbody>
               {% for r in rows %}
                 <tr>
                   <td><a class="pill" href="{{ url_for('shop_view', shop_id=r['id']) }}">{{ r['city'] }} — {{ r['name'] }}</a></td>
                   <td>
-                    {% if r['status']=='new' %}<span class="pill warn">new</span>{% endif %}
-                    {% if r['status']=='error' %}<span class="pill bad">error</span>{% endif %}
-                    {% if r['status']=='processed' %}<span class="pill good">processed</span>{% endif %}
+                    {% if r['status']=='new' %}<span class="pill warn">new</span>
+                    {% elif r['status']=='error' %}<span class="pill bad">error</span>
+                    {% elif r['old'] %}<span class="pill warn">over a year old</span>
+                    {% else %}<span class="pill good">up to date</span>{% endif %}
                   </td>
-                  <td class="small">{{ r['fetched_at_utc'] }}</td>
+                  <td class="small">{{ r['posted'] | nice_date }}</td>
+                  <td class="small">{{ r['age_days'] | menu_age }}</td>
+                  <td class="small">{{ r['fetched_at_utc'] | nice_date }}</td>
                 </tr>
               {% endfor %}
               {% if not rows %}
-                <tr><td colspan="3" class="small">No menus found. Run the scraper first.</td></tr>
+                <tr><td colspan="5" class="small">
+                  {% if view == 'attention' %}Nothing needs attention: every menu is entered and under a year old.
+                  {% else %}No menus found. Run the scraper first.{% endif %}
+                </td></tr>
               {% endif %}
             </tbody>
           </table>
         </div>
 
+      </div>
+    </div>
+  </div>
+</body>
+</html>
+"""
+
+PUBLISH_TMPL = """
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Publish</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  {% if running %}<meta http-equiv="refresh" content="2">{% endif %}
+  <style>{{ css }}</style>
+</head>
+<body>
+  <div class="topbar">
+    <div class="brand">
+      <div class="logo"></div>
+      <div>
+        Publish to budfinder.org
+        <div class="small">Uploads only what changed, release list last, then checks the live site</div>
+      </div>
+    </div>
+    <div class="btnrow">
+      <a class="pill" href="{{ url_for('main_menu') }}">Main menu</a>
+    </div>
+  </div>
+
+  {% if message %}<div id="toast" class="toast good">{{ message }}</div>{% endif %}
+  <script>
+    const toast = document.getElementById('toast');
+    if (toast) setTimeout(() => { toast.style.display = 'none'; }, 3500);
+  </script>
+
+  <div style="padding: 14px; overflow:auto;">
+    <div class="card" style="max-width: 1100px; margin: 0 auto;">
+      <div class="cardBody">
+        <div class="btnrow" style="align-items:center;">
+          <form method="post" action="{{ url_for('publish_start') }}">
+            <button class="primary" type="submit"{% if running %} disabled{% endif %}>Publish now</button>
+          </form>
+          {% if running %}
+            <span class="pill warn">Publishing now… this page refreshes itself</span>
+          {% elif last %}
+            <span class="pill {{ 'good' if last.state == 'good' else 'bad' }}">{{ last.text }}</span>
+            <span class="small">{{ last.when }}</span>
+          {% else %}
+            <span class="small">Nothing published from the admin yet.</span>
+          {% endif %}
+        </div>
+        <div class="small" style="margin-top:10px;">
+          Rebuilds the pages, uploads the files that differ from the live site and removes old pages.
+          The password comes from your Mac's Keychain; if it isn't saved yet, run
+          <code>python3 scripts/upload_site.py</code> once in Terminal.
+        </div>
+        {% if log_text %}
+          <pre class="log" style="margin-top:12px;">{{ log_text }}</pre>
+        {% endif %}
       </div>
     </div>
   </div>
@@ -4891,20 +5138,16 @@ MAIN_TMPL = """
       <div class="logo"></div>
       <div>
         Coffeeshop Menu Admin
-        <div class="small">Check for new menus · Update current menus · Browse the database</div>
+        <div class="small">Check for menus · enter them · publish to budfinder.org</div>
       </div>
     </div>
 
     <div class="btnrow">
-      <a class="pill" href="{{ url_for('start') }}">Go to first new</a>
       <a class="pill" href="{{ url_for('queue') }}">Menu queue</a>
-      <a class="pill" href="{{ url_for('growers') }}">Growers</a>
-      <a class="pill" href="{{ url_for('site_updates') }}">Homepage updates</a>
-      <a class="pill" href="{{ url_for('shop_coverage') }}">Shop coverage</a>
+      <a class="pill" href="{{ url_for('start') }}">Data entry</a>
       <a class="pill{{ ' warn' if price_check_count else '' }}" href="{{ url_for('price_checks_page') }}">Price checks{% if price_check_count %} ({{ price_check_count }}){% endif %}</a>
-      <a class="pill" href="{{ url_for('browse') }}">Browse DB</a>
-      <a class="pill" href="{{ url_for('database_explorer') }}">Explorer</a>
-      <a class="pill" href="{{ url_for('strain_consolidate') }}">Consolidate strains</a>
+      <a class="pill" href="{{ url_for('shop_coverage') }}">Shops</a>
+      <a class="pill" href="{{ url_for('publish_page') }}">Publish</a>
     </div>
   </div>
 
@@ -4917,13 +5160,32 @@ MAIN_TMPL = """
   </script>
 
   <div style="padding:14px; overflow:auto;">
-    <div class="menuGrid">
+    <div class="card">
+      <div class="cardHeader">
+        <div>
+          <div style="font-weight:800;">To do</div>
+          <div class="small">What needs attention. Cleared items fade back.</div>
+        </div>
+      </div>
+      <div class="cardBody">
+        <div class="todo">
+          {% for item in todo %}
+            <div class="todoRow{{ ' clear' if not item.count and not item.pending }}{{ ' info' if item.info }}"{% if item.id %} id="{{ item.id }}"{% endif %}>
+              <span class="todoCount" data-count>{{ '…' if item.pending else item.count }}</span>
+              <span class="todoLabel">{{ item.label }}{% if item.hint %}<span class="small">{{ item.hint }}</span>{% endif %}</span>
+              <a class="pill" href="{{ item.href }}">{{ item.action }}</a>
+            </div>
+          {% endfor %}
+        </div>
+      </div>
+    </div>
 
+    <div class="menuGrid three" style="margin-top:14px;">
       <div class="card">
         <div class="cardHeader">
           <div>
-            <div style="font-weight:800;">Check for new menus</div>
-            <div class="small">Downloads new menus and marks them unprocessed.</div>
+            <div style="font-weight:800;">1 · Check for new menus</div>
+            <div class="small">Downloads changed menus and adds them to the queue.</div>
           </div>
         </div>
         <div class="cardBody">
@@ -4933,38 +5195,17 @@ MAIN_TMPL = """
               <a class="pill" href="{{ url_for('queue') }}">View queue</a>
             </div>
           </form>
-          <div class="small" style="margin-top:10px;">
-            Shops CSV: <code>{{ shops_csv }}</code>
-            {% if not shops_csv_exists %}<span class="pill bad" style="margin-left:6px;">missing</span>{% endif %}
-          </div>
-          <div class="small">
-            Images folder: <code>{{ menus_dir }}</code>
-          </div>
-          <div class="small">
-            Scraper: <code>{{ scraper_path }}</code>
-            {% if not scraper_exists %}<span class="pill bad" style="margin-left:6px;">missing</span>{% endif %}
-          </div>
+          {% if not shops_csv_exists or not scraper_exists %}
+            <div class="small" style="margin-top:10px;"><span class="pill bad">Setup problem</span> see Technical details below.</div>
+          {% endif %}
         </div>
       </div>
 
       <div class="card">
         <div class="cardHeader">
           <div>
-            <div style="font-weight:800;">Homepage updates</div>
-            <div class="small">Publish news, new areas, settings notes, and useful finds.</div>
-          </div>
-        </div>
-        <div class="cardBody">
-          <div class="btnrow"><a class="pill" href="{{ url_for('site_updates') }}">Manage updates</a></div>
-          <div class="small" style="margin-top:10px;">{{ db_counts.site_updates }} published update{{ '' if db_counts.site_updates == 1 else 's' }}.</div>
-        </div>
-      </div>
-
-      <div class="card">
-        <div class="cardHeader">
-          <div>
-            <div style="font-weight:800;">Update current menus</div>
-            <div class="small">Open the data-entry flow and finish menus.</div>
+            <div style="font-weight:800;">2 · Enter menus</div>
+            <div class="small">Work through new menus; finishing one exports the data.</div>
           </div>
         </div>
         <div class="cardBody">
@@ -4975,7 +5216,7 @@ MAIN_TMPL = """
           <div style="margin-top:12px; display:flex; gap:10px; flex-wrap:wrap;">
             <span class="pill warn">new: {{ menu_counts.new }}</span>
             <span class="pill bad">error: {{ menu_counts.error }}</span>
-            <span class="pill good">processed: {{ menu_counts.processed }}</span>
+            <span class="pill good">entered: {{ menu_counts.processed }}</span>
           </div>
         </div>
       </div>
@@ -4983,129 +5224,134 @@ MAIN_TMPL = """
       <div class="card">
         <div class="cardHeader">
           <div>
-            <div style="font-weight:800;">Browse the database</div>
-            <div class="small">Search shops, menus, strains, entries, offerings.</div>
+            <div style="font-weight:800;">3 · Publish to budfinder.org</div>
+            <div class="small" id="publish-summary">Comparing with the live site…</div>
           </div>
         </div>
         <div class="cardBody">
-          <div class="btnrow">
-            <a class="pill" href="{{ url_for('browse') }}">Open browser</a>
-            <a class="pill" href="{{ url_for('database_explorer') }}">Open explorer</a>
-            <a class="pill" href="{{ url_for('strain_consolidate') }}">Consolidate strains</a>
-          </div>
-          <div class="small" style="margin-top:10px;">DB path: <code>{{ db_path }}</code></div>
-        </div>
-      </div>
-
-      <div class="card">
-        <div class="cardHeader">
-          <div>
-            <div style="font-weight:800;">Manage growers</div>
-            <div class="small">Control the grower choices shown during data entry.</div>
-          </div>
-        </div>
-        <div class="cardBody">
-          <div class="btnrow">
-            <a class="pill" href="{{ url_for('growers') }}">Edit growers</a>
-          </div>
-          <div class="small" style="margin-top:10px;">{{ db_counts.growers }} growers in the entry list.</div>
-        </div>
-      </div>
-
-      <div class="card">
-        <div class="cardHeader">
-          <div>
-            <div style="font-weight:800;">Coffeeshop management</div>
-            <div class="small">Maintain live map venues and reconcile them with menu coverage.</div>
-          </div>
-        </div>
-        <div class="cardBody">
-          <div class="btnrow">
-            <a class="pill" href="{{ url_for('nationwide_shops') }}">Manage nationwide map</a>
-            <a class="pill" href="{{ url_for('shop_coverage') }}">Review menu coverage</a>
-          </div>
-          <div class="small" style="margin-top:10px;">
-            Add or edit a coffeeshop with its coordinates and picture filename, or remove and restore it without losing history.
-          </div>
-        </div>
-      </div>
-
-      <div class="card">
-        <div class="cardHeader">
-          <div>
-            <div style="font-weight:800;">Update BUD//WATCH</div>
-            <div class="small">Build the current Amsterdam menu package or send it to a connected watch.</div>
-          </div>
-        </div>
-        <div class="cardBody">
-          <form method="post" action="{{ url_for('update_watch') }}">
-            <label for="watch-port">Serial port (optional)</label>
-            <input id="watch-port" name="port" placeholder="auto-detect, or /dev/cu.usbmodem…">
-            <div class="btnrow" style="margin-top:10px;">
-              <button class="ghost" type="submit" name="action" value="build">Build package</button>
-              <button class="ghost" type="submit" name="action" value="dry-run">Validate upload</button>
-              <button class="primary" type="submit" name="action" value="upload"
-                      onclick="return confirm('Wake and connect BUD//WATCH, then upload the refreshed menus?');">
-                Build + update watch
-              </button>
-            </div>
-          </form>
-          <div class="small" style="margin-top:10px;">
-            Project: <code>{{ watch_dir }}</code>
-            {% if not watch_ready %}<span class="pill bad" style="margin-left:6px;">not found</span>{% endif %}
-          </div>
-          <div class="small" style="margin-top:6px;">
-            Menu and price changes upload without reflashing. Newly added shop locations are also written to
-            <code>bfwatch_data.h</code> for the next firmware upload.
-          </div>
-        </div>
-      </div>
-
-      <div class="card">
-        <div class="cardHeader">
-          <div>
-            <div style="font-weight:800;">Export JSON</div>
-            <div class="small">Generate the public JSON snapshot for Budfinder.</div>
-          </div>
-        </div>
-        <div class="cardBody">
-          <form method="post" action="{{ url_for('export_json_route') }}">
+          <form method="post" action="{{ url_for('publish_start') }}">
             <div class="btnrow">
-              <button class="primary" type="submit">Export now</button>
+              <button class="primary" type="submit" id="publish-button">Publish now</button>
+              <a class="pill" href="{{ url_for('publish_page') }}">Publishing log</a>
             </div>
           </form>
-          <div class="small" style="margin-top:10px;">Output folder: <code>{{ json_export_dir }}</code></div>
-          <div class="small">Files: <code>manifest.json</code>, <code>home_summary.json</code>, <code>shops.json</code>, <code>shop_lookup.json</code>, <code>strains.json</code>, <code>active_offerings.json</code>, <code>menu_entries.json</code>, <code>strain_index.json</code></div>
-          <div class="small" style="margin-top:8px;">
-            Note: these JSON files are export snapshots only; editing them does not update the database.
-          </div>
+          {% if last_publish %}
+            <div class="small" style="margin-top:10px;">
+              <span class="pill {{ 'good' if last_publish.state == 'good' else ('warn' if last_publish.state == 'running' else 'bad') }}">{{ last_publish.text }}</span>
+              {{ last_publish.when }}
+            </div>
+          {% endif %}
         </div>
       </div>
-
-      <div class="card">
-        <div class="cardHeader">
-          <div>
-            <div style="font-weight:800;">Database stats</div>
-            <div class="small">Current record counts.</div>
-          </div>
-        </div>
-        <div class="cardBody">
-          <div style="display:flex; gap:10px; flex-wrap:wrap;">
-            <span class="pill">shops: {{ db_counts.shops }}</span>
-            <span class="pill">menus: {{ db_counts.menus }}</span>
-            <span class="pill">menu images: {{ db_counts.menu_images }}</span>
-            <span class="pill">growers: {{ db_counts.growers }}</span>
-            <span class="pill">strains: {{ db_counts.strains }}</span>
-            <span class="pill">menu entries: {{ db_counts.menu_entries }}</span>
-            <span class="pill">offerings: {{ db_counts.shop_offerings }}</span>
-            <span class="pill">menu history: {{ db_counts.menu_history }}</span>
-            <span class="pill">offering history: {{ db_counts.offering_history }}</span>
-          </div>
-        </div>
-      </div>
-
     </div>
+
+    <div class="card" style="margin-top:14px;">
+      <div class="cardHeader">
+        <div>
+          <div style="font-weight:800;">Tools</div>
+          <div class="small">Less frequent jobs. Exports also run by themselves after menu edits and scrapes.</div>
+        </div>
+      </div>
+      <div class="cardBody">
+        <div class="btnrow">
+          <a class="pill" href="{{ url_for('site_updates') }}">Homepage updates ({{ db_counts.site_updates }})</a>
+          <a class="pill" href="{{ url_for('growers') }}">Growers ({{ db_counts.growers }})</a>
+          <a class="pill" href="{{ url_for('strain_consolidate') }}">Consolidate strains</a>
+          <a class="pill" href="{{ url_for('shop_coverage') }}">Shop coverage</a>
+          <a class="pill" href="{{ url_for('nationwide_shops') }}">Nationwide map</a>
+          <a class="pill" href="{{ url_for('browse') }}">Browse DB</a>
+          <a class="pill" href="{{ url_for('database_explorer') }}">Explorer</a>
+          <form method="post" action="{{ url_for('export_json_route') }}" style="display:inline;">
+            <button class="ghost" type="submit">Export JSON now</button>
+          </form>
+        </div>
+      </div>
+    </div>
+
+    <details class="card" style="margin-top:14px;">
+      <summary>Update BUD//WATCH</summary>
+      <div class="cardBody">
+        <div class="small" style="margin-bottom:10px;">Build the current Amsterdam menu package or send it to a connected watch.</div>
+        <form method="post" action="{{ url_for('update_watch') }}">
+          <label for="watch-port">Serial port (optional)</label>
+          <input id="watch-port" name="port" placeholder="auto-detect, or /dev/cu.usbmodem…">
+          <div class="btnrow" style="margin-top:10px;">
+            <button class="ghost" type="submit" name="action" value="build">Build package</button>
+            <button class="ghost" type="submit" name="action" value="dry-run">Validate upload</button>
+            <button class="primary" type="submit" name="action" value="upload"
+                    onclick="return confirm('Wake and connect BUD//WATCH, then upload the refreshed menus?');">
+              Build + update watch
+            </button>
+          </div>
+        </form>
+        <div class="small" style="margin-top:10px;">
+          Project: <code>{{ watch_dir }}</code>
+          {% if not watch_ready %}<span class="pill bad" style="margin-left:6px;">not found</span>{% endif %}
+        </div>
+        <div class="small" style="margin-top:6px;">
+          Menu and price changes upload without reflashing. Newly added shop locations are also written to
+          <code>bfwatch_data.h</code> for the next firmware upload.
+        </div>
+      </div>
+    </details>
+
+    <details class="card" style="margin-top:14px;">
+      <summary>Technical details</summary>
+      <div class="cardBody">
+        <div class="small">Shops CSV: <code>{{ shops_csv }}</code>
+          {% if not shops_csv_exists %}<span class="pill bad" style="margin-left:6px;">missing</span>{% endif %}</div>
+        <div class="small">Menu images: <code>{{ menus_dir }}</code></div>
+        <div class="small">Scraper: <code>{{ scraper_path }}</code>
+          {% if not scraper_exists %}<span class="pill bad" style="margin-left:6px;">missing</span>{% endif %}</div>
+        <div class="small">Database: <code>{{ db_path }}</code></div>
+        <div class="small">JSON export folder: <code>{{ json_export_dir }}</code></div>
+        <div style="display:flex; gap:10px; flex-wrap:wrap; margin-top:10px;">
+          <span class="pill">shops: {{ db_counts.shops }}</span>
+          <span class="pill">menus: {{ db_counts.menus }}</span>
+          <span class="pill">menu images: {{ db_counts.menu_images }}</span>
+          <span class="pill">strains: {{ db_counts.strains }}</span>
+          <span class="pill">menu entries: {{ db_counts.menu_entries }}</span>
+          <span class="pill">offerings: {{ db_counts.shop_offerings }}</span>
+          <span class="pill">menu history: {{ db_counts.menu_history }}</span>
+          <span class="pill">offering history: {{ db_counts.offering_history }}</span>
+        </div>
+      </div>
+    </details>
   </div>
+
+  <script>
+    (function () {
+      const summary = document.getElementById('publish-summary');
+      const row = document.getElementById('todo-publish');
+      const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+      fetch('{{ url_for('publish_status_json') }}').then(response => response.json()).then(status => {
+        let text;
+        let count = 0;
+        if (status.running) {
+          text = 'Publishing now…';
+        } else if (status.error) {
+          text = status.error;
+        } else if (status.up_to_date) {
+          text = 'The live site is up to date.';
+        } else {
+          count = (status.changes || 0) + (status.deletions || 0);
+          text = count
+            ? `${plural(status.changes, 'file')} changed since the last upload` +
+              (status.deletions ? `, ${plural(status.deletions, 'old page')} to remove` : '') + '.'
+            : 'Only the release list needs updating.';
+          count = count || 1;
+        }
+        summary.textContent = text;
+        if (row) {
+          row.querySelector('[data-count]').textContent = status.error ? '?' : count;
+          row.classList.toggle('clear', !status.error && !count && !status.running);
+        }
+      }).catch(() => {
+        summary.textContent = "Couldn't check the live site.";
+        if (row) row.querySelector('[data-count]').textContent = '?';
+      });
+    })();
+  </script>
 </body>
 </html>
 """
@@ -6413,6 +6659,8 @@ def create_app(
 ) -> Flask:
     """Create the Flask app."""
     app = Flask(__name__)
+    app.jinja_env.filters["nice_date"] = nice_date
+    app.jinja_env.filters["menu_age"] = menu_age
     app.config["DB_PATH"] = db_path
     app.config["SHOPS_CSV"] = shops_csv
     app.config["MENUS_DIR"] = menus_dir
@@ -6426,6 +6674,35 @@ def create_app(
         c = db_connect(app.config["DB_PATH"])
         db_init(c)
         return c
+
+    # Links that change data despite being plain links (finishing a menu can discontinue offerings).
+    CHANGING_LINKS = {"finish_menu"}
+
+    @app.before_request
+    def refuse_requests_from_other_sites() -> Optional[Response]:
+        """Only the admin's own pages may change data.
+
+        Any website open in the same browser could otherwise submit a form or load an
+        image pointing at 127.0.0.1:5000 and delete, merge or finish things unseen.
+        Browsers say where a request came from (Origin, Sec-Fetch-Site); tools such as
+        curl send neither and are allowed, as they are not a browser-borne risk.
+        """
+        changing = request.method not in ("GET", "HEAD", "OPTIONS") or request.endpoint in CHANGING_LINKS
+        if not changing:
+            return None
+        own_origin = f"{request.scheme}://{request.host}"
+        origin = request.headers.get("Origin")
+        fetch_site = request.headers.get("Sec-Fetch-Site")
+        if origin is not None and origin.rstrip("/") != own_origin:
+            allowed = False
+        elif fetch_site is not None:
+            allowed = fetch_site in ("same-origin", "none")
+        else:
+            allowed = True
+        if allowed:
+            return None
+        return Response("Refused: this action can only be started from the admin's own pages.",
+                        status=403, mimetype="text/plain")
 
     # -------------------------------------------------------------------------
     # Query helpers
@@ -6505,6 +6782,20 @@ def create_app(
             ORDER BY s.city, s.name;
             """
         ).fetchall()
+
+    def get_grower_cali(c: sqlite3.Connection) -> Dict[str, bool]:
+        """Whether each grower's listings are mostly Cali, so the entry form can tick it for them."""
+        return {
+            r["grower"]: int(r["cali"] or 0) * 2 > int(r["n"])
+            for r in c.execute(
+                """
+                SELECT TRIM(grower) AS grower, COUNT(*) AS n, SUM(is_cali) AS cali
+                FROM shop_offerings
+                WHERE TRIM(grower) <> ''
+                GROUP BY TRIM(grower) COLLATE NOCASE;
+                """
+            )
+        }
 
     def get_known_growers(c: sqlite3.Connection) -> List[str]:
         """Return the user-managed grower catalogue used by entry dropdowns."""
@@ -6669,6 +6960,7 @@ def create_app(
             "current_shop_id": int(row["shop_id"]),
             "unit": DEFAULT_UNIT,
             "known_growers": get_known_growers(c),
+            "grower_cali": get_grower_cali(c),
             "known_package_weights": KNOWN_PACKAGE_WEIGHTS,
         }
 
@@ -6961,7 +7253,15 @@ def create_app(
         c = conn()
         menu_counts = get_menu_counts(c, only_visible=True)
         db_counts = get_db_counts(c)
+        old_menu_count = sum(1 for row in queue_rows(c) if row["old"])
         c.close()
+
+        try:
+            _fields, catalog_rows = read_catalog_rows(app.config["SHOPS_CSV"])
+            _master_fields, master_rows = read_master_location_catalog(app.config["BASE_DIR"])
+            coverage = build_shop_coverage(catalog_rows, master_rows)
+        except (OSError, ValueError, KeyError):
+            coverage = {"active_missing_from_map": [], "open_map_not_active": []}
 
         shops_csv = app.config["SHOPS_CSV"]
         menus_dir = app.config["MENUS_DIR"]
@@ -6979,10 +7279,32 @@ def create_app(
         except (OSError, ValueError, TypeError):
             pass
 
+        todo = [
+            {"label": "New menus to enter", "count": menu_counts["new"],
+             "href": url_for("start"), "action": "Start data entry"},
+            {"label": "Scraper errors", "count": menu_counts["error"], "hint": "Menus that couldn't be downloaded.",
+             "href": url_for("queue"), "action": "Open queue"},
+            {"label": "Prices to check", "count": price_check_count,
+             "hint": "Probable typos; the site leaves them out of comparisons.",
+             "href": url_for("price_checks_page"), "action": "Price checks"},
+            {"label": "Menus over a year old", "count": old_menu_count,
+             "hint": "Shown on the site but left out of comparisons. The queue lists them oldest first.",
+             "href": url_for("queue"), "action": "Oldest first"},
+            {"label": "Shops missing from the map", "count": len(coverage["active_missing_from_map"]),
+             "href": url_for("shop_coverage"), "action": "Shop coverage"},
+            {"label": "Map shops without a menu", "count": len(coverage["open_map_not_active"]), "info": True,
+             "hint": "On the map, but with no menu page to track. Fine if they don't publish one.",
+             "href": url_for("shop_coverage"), "action": "Shop coverage"},
+            {"label": "Website changes not yet published", "pending": True, "id": "todo-publish",
+             "href": url_for("publish_page"), "action": "Publish"},
+        ]
+
         return Response(
             render_template_string(
                 MAIN_TMPL,
                 css=BASE_CSS,
+                todo=todo,
+                last_publish=last_publish_outcome(app.config["BASE_DIR"]),
                 price_check_count=price_check_count,
                 message=message,
                 menu_counts=menu_counts,
@@ -7840,18 +8162,6 @@ def create_app(
     def static_database_json_snapshot(snapshot_name: str) -> Response:
         return send_json_snapshot(snapshot_name)
 
-    @app.get("/strain_image_map.csv")
-    def static_strain_image_map() -> Response:
-        """Serve the strain artwork map for the static explorer."""
-        path = os.path.join(os.path.dirname(os.path.abspath(__file__)), DEFAULT_DATABASE_DIR, "strain_image_map.csv")
-        if not os.path.exists(path):
-            return Response("strain_image_map.csv not found.", status=404)
-        return send_file(path, mimetype="text/csv", as_attachment=False)
-
-    @app.get("/database/strain_image_map.csv")
-    def static_database_strain_image_map() -> Response:
-        return static_strain_image_map()
-
     @app.get("/database/locations/<path:location_path>")
     def static_database_location_asset(location_path: str) -> Response:
         """Serve city location CSV/index files for standalone pages."""
@@ -8012,26 +8322,72 @@ def create_app(
             )
         )
 
-    @app.get("/queue")
-    def queue() -> Response:
-        """Queue page."""
-        c = conn()
+    def queue_rows(c: sqlite3.Connection) -> List[Dict[str, Any]]:
+        """Every visible menu with its posted date and age: new, then errors, then oldest menu first."""
+        today = datetime.now(timezone.utc).date()
         rows = c.execute(
             """
-            SELECT s.id, s.name, s.city, m.fetched_at_utc, m.status
+            SELECT s.id, s.name, s.city, m.fetched_at_utc, m.status, m.source_menu_date
             FROM shops s
             JOIN menus m ON m.shop_id = s.id
             WHERE m.status IN ('new', 'error', 'processed')
               AND COALESCE(s.show_in_admin, 1) = 1
-              AND COALESCE(s.is_closed, 0) = 0
-            ORDER BY
-              CASE m.status WHEN 'new' THEN 0 WHEN 'error' THEN 1 ELSE 2 END,
-              s.city, s.name;
+              AND COALESCE(s.is_closed, 0) = 0;
             """
         ).fetchall()
-        counts = get_menu_counts(c, only_visible=True)
+        items = []
+        for row in rows:
+            posted = parse_iso_date(row["source_menu_date"])
+            old = row["status"] == "processed" and price_checks.is_old_menu(posted, today)
+            items.append({
+                **dict(row),
+                "posted": posted,
+                "age_days": (today - posted).days if posted else None,
+                "old": old,
+                "attention": row["status"] in ("new", "error") or old,
+            })
+        status_rank = {"new": 0, "error": 1}
+        items.sort(key=lambda item: (status_rank.get(item["status"], 2), item["posted"] is None,
+                                     item["posted"] or today, item["city"], item["name"]))
+        return items
+
+    @app.get("/queue")
+    def queue() -> Response:
+        """Menus that need attention (new, errors, over a year old), or every menu with ?view=all."""
+        view = "all" if request.args.get("view") == "all" else "attention"
+        c = conn()
+        items = queue_rows(c)
         c.close()
-        return Response(render_template_string(QUEUE_TMPL, css=BASE_CSS, rows=rows, counts=counts))
+        counts = {
+            "new": sum(1 for item in items if item["status"] == "new"),
+            "error": sum(1 for item in items if item["status"] == "error"),
+            "old": sum(1 for item in items if item["old"]),
+            "current": sum(1 for item in items if item["status"] == "processed" and not item["old"]),
+            "attention": sum(1 for item in items if item["attention"]),
+            "all": len(items),
+        }
+        shown = items if view == "all" else [item for item in items if item["attention"]]
+        return Response(render_template_string(QUEUE_TMPL, css=BASE_CSS, rows=shown, counts=counts, view=view))
+
+    @app.get("/publish")
+    def publish_page() -> Response:
+        """Publishing status and the log of the latest upload."""
+        base_dir = app.config["BASE_DIR"]
+        return Response(render_template_string(
+            PUBLISH_TMPL, css=BASE_CSS, running=publish_running(base_dir),
+            last=last_publish_outcome(base_dir), log_text="\n".join(publish_log(base_dir)),
+            message=request.args.get("msg", ""),
+        ))
+
+    @app.get("/publish/status")
+    def publish_status_json() -> Response:
+        return jsonify(publish_status(app.config["BASE_DIR"]))
+
+    @app.post("/publish")
+    def publish_start() -> Response:
+        started = start_publish(app.config["BASE_DIR"])
+        message = "Publishing started." if started else "A publish is already running."
+        return redirect(url_for("publish_page", msg=message))
 
     @app.get("/strains/consolidate")
     def strain_consolidate() -> Response:
@@ -8516,6 +8872,7 @@ def create_app(
         shop_row = c.execute("SELECT id, name, city FROM shops WHERE id = ?;", (shop_id,)).fetchone()
         entry = get_menu_entry_row(c, shop_id, entry_id)
         known_growers = get_known_growers(c)
+        grower_cali = get_grower_cali(c)
         c.close()
         if not shop_row or not entry:
             return Response("Entry not found", status=404)
@@ -8530,6 +8887,7 @@ def create_app(
                 entry=entry,
                 unit=DEFAULT_UNIT,
                 known_growers=known_growers,
+                grower_cali=grower_cali,
                 known_package_weights=KNOWN_PACKAGE_WEIGHTS,
                 message=message,
             )
@@ -8557,6 +8915,7 @@ def create_app(
         c = conn()
         shop_row = c.execute("SELECT id, name, city FROM shops WHERE id = ?;", (shop_id,)).fetchone()
         known_growers = get_known_growers(c)
+        grower_cali = get_grower_cali(c)
 
         try:
             ok, msg = update_menu_entry_by_id(
@@ -8624,6 +8983,7 @@ def create_app(
                     entry=attempted_entry,
                     unit=DEFAULT_UNIT,
                     known_growers=known_growers,
+                    grower_cali=grower_cali,
                     known_package_weights=KNOWN_PACKAGE_WEIGHTS,
                     message=msg,
                 )
@@ -8813,6 +9173,11 @@ def main() -> int:
     )
     ap.add_argument("--host", default="127.0.0.1")
     ap.add_argument("--port", type=int, default=5000)
+    ap.add_argument(
+        "--no-reload",
+        action="store_true",
+        help="Keep running the code loaded at start-up instead of restarting when a .py file changes.",
+    )
     args = ap.parse_args()
 
     db_path = os.path.abspath(args.db)
@@ -8825,7 +9190,11 @@ def main() -> int:
     c = db_connect(db_path)
     db_init(c)
 
-    if args.export_json_dir or args.export_json_only:
+    # With auto-restart, this function runs in a watcher process and again in the server it
+    # starts; only export once, in the server.
+    in_watcher = (not args.no_reload and not args.export_json_only
+                  and os.environ.get("WERKZEUG_RUN_MAIN") != "true")
+    if (args.export_json_dir or args.export_json_only) and not in_watcher:
         manifest = export_json_snapshot(c, json_export_dir)
         print(f"[JSON] Exported to: {json_export_dir}")
         counts = manifest.get("counts", {})
@@ -8853,7 +9222,10 @@ def main() -> int:
         json_export_dir=json_export_dir,
         watch_dir=os.path.abspath(args.watch_dir),
     )
-    app.run(host=args.host, port=args.port, debug=False)
+    # Restart by itself when this file or a module it uses changes, so the admin never keeps
+    # running an outdated copy (an old page builder once skipped the release list).
+    app.run(host=args.host, port=args.port, debug=False,
+            use_reloader=not args.no_reload, reloader_type="stat")
     return 0
 
 

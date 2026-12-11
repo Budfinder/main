@@ -189,7 +189,7 @@ const enterQuery = (app, query) => {
 test('dashboard prices retain integer zeroes and display fractions without inventing missing prices', async () => {
   const cases = [
     [0, '€0/g'], [10, '€10/g'], [20, '€20/g'], [100, '€100/g'],
-    [10.5, '€10.5/g'], [10.25, '€10.25/g'], [10.999, '€11/g'], ['20.00', '€20/g'],
+    [10.5, '€10.50/g'], [10.25, '€10.25/g'], [10.999, '€11/g'], ['20.00', '€20/g'],
     [undefined, 'Unavailable'], [null, 'Unavailable'], ['', 'Unavailable'], ['  ', 'Unavailable'],
     [-1, 'Unavailable'], ['unknown', 'Unavailable'], [NaN, 'Unavailable'], [Infinity, 'Unavailable']
   ];
@@ -198,9 +198,9 @@ test('dashboard prices retain integer zeroes and display fractions without inven
     await settle();
     assert.equal(app.get('home-average-price').textContent, expected, `Price input ${String(value)}`);
     const ranking = app.get('home-most-common-list').innerHTML;
-    if (value == null) {
-      // No compared price (for example only old menus): show the shop count alone.
-      assert.doesNotMatch(ranking, /Unavailable|undefined|null|€/, `Ranking price input ${String(value)}`);
+    if (value == null || expected === 'Unavailable') {
+      // No usable compared price (for example only old menus): show the shop count alone.
+      assert.doesNotMatch(ranking, /Unavailable|undefined|null|NaN|€/, `Ranking price input ${String(value)}`);
     } else {
       assert.ok(ranking.includes(expected), `Ranking price input ${String(value)}`);
     }
@@ -295,7 +295,7 @@ test('Escape cancels a pending suggestion render and keeps the dropdown dismisse
   assert.equal(app.get('home-search-status').textContent, '');
 });
 
-test('ArrowUp starts at the last suggestion, wraps, and Enter selects without leaving the form', async () => {
+test('ArrowUp starts at the last suggestion, wraps, and Enter opens the chosen strain\'s prices', async () => {
   const app = harness();
   await settle();
   enterQuery(app, 'Gelato');
@@ -310,9 +310,10 @@ test('ArrowUp starts at the last suggestion, wraps, and Enter selects without le
   assert.equal(input.getAttribute('aria-activedescendant'), options[0].id);
   input.dispatch('keydown', { key: 'Enter' });
   assert.equal(input.value, 'Gelato');
-  assert.equal(app.window.location.href, 'https://budfinder.org/index.html');
-  app.get('home-search-form').dispatch('submit', { submitter: app.get('home-search-map') });
-  assert.equal(new URL(app.window.location.href, 'https://budfinder.org/').searchParams.get('search'), 'Gelato');
+  await settle();
+  const opened = new URL(app.window.location.href, 'https://budfinder.org/');
+  assert.equal(opened.pathname, '/database.html', 'picking a strain goes straight to its prices');
+  assert.equal(opened.searchParams.get('strain'), 'Gelato');
 });
 
 test('immediate keyboard selection survives the input debounce interval', async () => {

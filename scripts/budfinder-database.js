@@ -5,6 +5,7 @@ const state = {
   shopById: new Map(),
   // Opening hours by shop ID, fetched once from coffeeshopdirect.com (scripts/fetch_opening_hours.py).
   openingHours: {},
+  shopPages: {},
   openingHoursCheckedAt: '',
   shopLogoByKey: new Map(),
   shopCoordinatesByKey: new Map(),
@@ -12,7 +13,6 @@ const state = {
   locationDatasets: [],
   activeLocationDataset: '',
   searchScope: 'all',
-  strainImageByKey: new Map(),
   closedShopSourceTokens: [],
   unavailableShopIds: new Set(),
   strainStats: [],
@@ -70,12 +70,28 @@ function setExploreFilters(next) {
   render();
 }
 
+/** A visitor's own filter change: a chosen city becomes where strain results start next time. */
+function chooseExploreFilters(next) {
+  if (next && 'city' in next && next.city !== exploreFilters.city) window.BudfinderData?.saveHomeCity(localStorage, next.city || '');
+  setExploreFilters(next);
+}
+
+/** The visitor's own city, as this data spells it, if the strain is listed there. */
+function homeCityForStrain(strainName) {
+  const saved = normalise(window.BudfinderData?.homeCity(localStorage) || '');
+  const wanted = normalise(strainName);
+  if (!saved || !wanted) return '';
+  const match = state.allOfferings.find(item => normalise(item.shop_city) === saved &&
+    (normalise(item.strain_name) === wanted || normalise(item.strain_name_normalised) === wanted));
+  return match ? match.shop_city : '';
+}
+
 function initExploreFilters() {
   if (!explore) return;
   const cities = unique(state.offerings.map(item => item.shop_city));
   const collapsed = true;
   exploreFilterControls = ['database-explore-filters', 'browser-explore-filters'].map(id => explore.mount(
-    document.getElementById(id), { filters: exploreFilters, cities, collapsed, onChange: setExploreFilters }
+    document.getElementById(id), { filters: exploreFilters, cities, collapsed, onChange: chooseExploreFilters }
   )).filter(Boolean);
 }
 
@@ -85,6 +101,7 @@ function exploreQuery() {
 
 function exploreMapUrl() {
   if (!explore) return 'map.html';
+  if (state.discoveryBrowser === 'saved') return mapUrlForShopIds(state.selectedShopIds);
   if (state.detail?.type === 'shop') return buildShopMapLink(state.detail.shopId);
   if (state.detail?.type === 'strain') {
     const stat = getStatByKey(state.detail.key);
@@ -99,6 +116,8 @@ function syncExploreNavigation() {
   const href = exploreMapUrl();
   if (els.mapToggle) { els.mapToggle.href = href; els.mapToggle.title = 'View this search on the map'; }
   document.querySelectorAll('[data-explore-map-link]').forEach(link => { link.href = href; });
+  const savedMapLink = els.discoveryBrowser?.querySelector('[data-explore-map-link]');
+  if (savedMapLink) savedMapLink.hidden = state.discoveryBrowser === 'saved' && !state.selectedShopIds.length;
 }
 
 function detailBackControlHtml(label) {
@@ -690,15 +709,36 @@ function missingPriceLabel(listings) {
   return 'Price to check';
 }
 
-// The quick answer at the top of a strain page; the full figures stay below the table.
-function strainPriceLineHtml(profile, listings) {
+// Key-figure tiles, as on the homepage dashboard.
+function kpiTileHtml(label, value, note = '', icon = '', feature = false) {
+  return `<div class="menu-kpi${feature ? ' is-feature' : ''}">` +
+    (icon ? `<img class="menu-kpi-icon" src="images/key-figures/${icon}.png" alt="" width="160" height="160" loading="lazy" decoding="async">` : '') +
+    `<span class="menu-kpi-label">${escapeHtml(label)}</span><strong class="menu-kpi-value">${escapeHtml(value)}</strong>` +
+    (note ? `<small>${escapeHtml(note)}</small>` : '') + '</div>';
+}
+
+function priceWhereNote(profile, price) {
+  const row = profile.usableListings.find(entry => entry.price === price);
+  return row ? [row.item.shop_name, row.item.shop_city].filter(Boolean).join(', ') : '';
+}
+
+// The quick answer at the top of a strain page: lowest, typical (Cali apart), highest and how many shops.
+function strainKpisHtml(profile, listings, shopCount) {
   const note = comparedListingsNote(listings, profile.count);
+  const shops = kpiTileHtml('Coffeeshops', shopCount.toLocaleString(), note, 'shopfront');
   if (!profile.count) {
-    return `<p class="strain-price-line">${escapeHtml(missingPriceLabel(listings))} · ${escapeHtml(note)}</p>`;
+    return `<div class="menu-kpis">${kpiTileHtml('Price', missingPriceLabel(listings), 'No comparable price yet', 'euro-price-tag', true)}${shops}</div>`;
   }
-  return `<p class="strain-price-line"><strong>From ${escapeHtml(money(profile.low))}</strong>` +
-    ` · average ${escapeHtml(money(profile.average))} · ${escapeHtml(note)}` +
-    ` · <a href="#strain-price-details">Price details</a></p>`;
+  const regular = profile.groups && profile.groups.regular;
+  const cali = profile.groups && profile.groups.cali;
+  const typical = regular && regular.median != null ? regular.median : profile.median;
+  const caliNote = regular && regular.median != null && cali && cali.median != null ? ` · Cali ${money(cali.median)}` : '';
+  return `<div class="menu-kpis">
+    ${kpiTileHtml('Lowest', money(profile.low), priceWhereNote(profile, profile.low), 'coin-purse')}
+    ${kpiTileHtml('Typical price', money(typical), `Median listing${caliNote}`, 'euro-price-tag', true)}
+    ${kpiTileHtml('Highest', money(profile.high), priceWhereNote(profile, profile.high), 'jewellers-scale')}
+    ${shops}
+  </div>`;
 }
 
 // "30 compared · 19 old menus" rather than "30 priced", which hid the rest.
@@ -767,11 +807,11 @@ function priceJudgementFor(price, medianPrice) {
     return { label: 'Price unknown', className: 'price-unknown', rank: 5 };
   }
   const diff = (amount - mid) / mid;
-  if (diff <= -0.2) return { label: 'Great price', className: 'price-great', rank: 0 };
-  if (diff <= -0.1) return { label: 'Good price', className: 'price-good', rank: 1 };
+  if (diff <= -0.2) return { label: 'Below typical listed price', className: 'price-great', rank: 0 };
+  if (diff <= -0.1) return { label: 'Below typical listed price', className: 'price-good', rank: 1 };
   if (Math.abs(diff) <= 0.1) return { label: 'Typical price', className: 'price-typical', rank: 2 };
-  if (diff <= 0.25) return { label: 'High price', className: 'price-high', rank: 3 };
-  return { label: 'Premium price', className: 'price-premium', rank: 4 };
+  if (diff <= 0.25) return { label: 'Above typical listed price', className: 'price-high', rank: 3 };
+  return { label: 'Above typical listed price', className: 'price-premium', rank: 4 };
 }
 
 function priceJudgementBadgeHtml(price, medianPrice) {
@@ -855,12 +895,24 @@ function listingCheckBatchNote() {
   return ` Most shop listing timestamps in the current dataset come from a shared refresh on ${formatDate(batch.date)}, so the page does not label that batch as a recent menu observation.${trusted}`;
 }
 
+const isCaliListing = item => Number(item && item.is_cali) === 1;
+
+/** The typical price a listing is judged against: Cali with Cali, everything else together. */
+function typicalPriceFor(profile, item) {
+  const group = profile && profile.groups && profile.groups[isCaliListing(item) ? 'cali' : 'regular'];
+  return group && group.shopCount >= 2 ? group.median : null;
+}
+
 function priceProfileForListings(listings) {
   const usableListings = (Array.isArray(listings) ? listings : [])
     .filter(hasComparablePrice)
     .map(item => ({ item, price: pricePerGram(item) }))
     .filter(row => Number.isFinite(row.price));
   const prices = usableListings.map(row => row.price);
+  const group = cali => {
+    const rows = usableListings.filter(row => isCaliListing(row.item) === cali);
+    return { median: median(rows.map(row => row.price)), shopCount: shopIdsForListings(rows.map(row => row.item)).length };
+  };
   const newestTime = latestListingTime(listings);
   const shopIds = shopIdsForListings(listings);
   return {
@@ -878,7 +930,8 @@ function priceProfileForListings(listings) {
     newestTime,
     newestDate: newestTime ? new Date(newestTime).toISOString() : '',
     ageBreakdown: ageBreakdownForListings(listings),
-    shopIds
+    shopIds,
+    groups: { regular: group(false), cali: group(true) }
   };
 }
 
@@ -1005,7 +1058,7 @@ function compareShopName(a, b) {
 
 function sortModeLabel(key) {
   if (key === 'deals') return 'Best deals';
-  if (key === 'availability') return 'Most available';
+  if (key === 'availability') return 'Most listed';
   if (key === 'cheapest') return 'Lowest price';
   if (key === 'average') return 'Average price';
   if (key === 'name') return 'A-Z';
@@ -1139,6 +1192,13 @@ function sourceToken(value) {
     .replace(/[^a-z0-9]+/g, '');
 }
 
+// The menu image's own file name, leaving out its folder: a successor's menus can sit in
+// the old shop's folder (Tyson 2.0's are under Softland/). Mirrors budfinder-data.js.
+function menuFileToken(imageUrl) {
+  const path = String(imageUrl || '').split('?')[0].split('#')[0];
+  return sourceToken(path.slice(path.lastIndexOf('/') + 1));
+}
+
 function shopSourceTokens(shop) {
   return [
     sourceToken(shop && shop.name),
@@ -1166,7 +1226,7 @@ function buildUnavailableShopIds(shops) {
 }
 
 function hasClosedShopSourceConflict(shop) {
-  const source = sourceToken(shop && shop.image_url);
+  const source = menuFileToken(shop && shop.image_url);
   if (!source) return false;
   const ownTokens = new Set(shopSourceTokens(shop));
   return state.closedShopSourceTokens.some(token => !ownTokens.has(token) && source.includes(token));
@@ -1308,14 +1368,14 @@ const BROWSE_MODES = [
   { key: 'fresh', label: 'Fresh menus', summary: 'fresh menus' },
   { key: 'under10', label: 'Under €10', summary: 'under €10' },
   { key: 'rare', label: '2–3-shop finds', summary: '2–3-shop' },
-  { key: 'cali', label: 'Cali available', summary: 'Cali-listing availability' },
+  { key: 'cali', label: 'Cali listings', summary: 'Cali listings' },
   { key: 'sativa', label: 'Sativa', summary: 'sativa' },
   { key: 'hybrid', label: 'Hybrid', summary: 'hybrid' },
   { key: 'indica', label: 'Indica', summary: 'indica' },
   { key: 'az', label: 'A-Z', summary: 'A-Z' }
 ];
 const BROWSE_MODE_BY_KEY = new Map(BROWSE_MODES.map(mode => [mode.key, mode]));
-const DISCOVERY_BROWSERS = new Set(['shops', 'strains', 'rare']);
+const DISCOVERY_BROWSERS = new Set(['shops', 'strains', 'rare', 'saved']);
 const FAMILY_DEFINITIONS = [
   { key: 'amnesia', label: 'Amnesia', terms: ['amnesia', 'ammo'] },
   { key: 'haze', label: 'Haze', terms: ['haze', 'silver haze', 'ssh'] },
@@ -1379,6 +1439,7 @@ function saveStoredShelfNames(names) {
 }
 
 function loadSelectedShopIds() {
+  if (window.BudfinderData?.savedShopIds) return window.BudfinderData.savedShopIds(localStorage);
   const parsed = parseStoredJson(SELECTED_SHOPS_STORAGE_KEY);
   if (!Array.isArray(parsed)) return [];
   const seen = new Set();
@@ -1392,6 +1453,10 @@ function loadSelectedShopIds() {
 }
 
 function saveSelectedShopIds() {
+  if (window.BudfinderData?.saveShopIds) {
+    window.BudfinderData.saveShopIds(localStorage, state.selectedShopIds);
+    return;
+  }
   try {
     localStorage.setItem(SELECTED_SHOPS_STORAGE_KEY, JSON.stringify(state.selectedShopIds));
   } catch (_err) {
@@ -1401,7 +1466,7 @@ function saveSelectedShopIds() {
 
 function hasExplicitDatabaseUrlState() {
   const params = new URLSearchParams(window.location.search || '');
-  return ['strain', 'search', 'detail', 'mode', 'view', 'browser', 'shop_id', 'shopId', 'shop', 'shop_name', 'explore', 'filter_city', 'filter_type', 'filter_price', 'filter_age', 'filter_cali', 'filter_legal']
+  return ['strain', 'search', 'detail', 'mode', 'view', 'browser', 'shop_id', 'shopId', 'shop', 'shop_name', 'explore', 'filter_city', 'filter_type', 'filter_price', 'filter_age', 'filter_cali', 'filter_legal', 'filter_grower']
     .some(key => params.has(key));
 }
 
@@ -1530,23 +1595,6 @@ function parseCsvLine(line) {
   }
   cells.push(cell);
   return cells;
-}
-
-function buildStrainImageMap(csvText) {
-  const lines = String(csvText || '').split(/\r?\n/).filter(line => line.trim());
-  if (lines.length < 2) return new Map();
-  const headers = parseCsvLine(lines[0]).map(normalise);
-  const nameIndex = headers.indexOf('strain_name');
-  const imageIndex = headers.indexOf('image_filename');
-  const nextMap = new Map();
-  lines.slice(1).forEach(line => {
-    const cells = parseCsvLine(line);
-    const name = (cells[nameIndex] || '').trim();
-    const image = (cells[imageIndex] || '').trim();
-    const key = normalise(name);
-    if (key && image && !nextMap.has(key)) nextMap.set(key, image);
-  });
-  return nextMap;
 }
 
 function locationDatasetLabel(file) {
@@ -1757,66 +1805,13 @@ function setSearchScope(pathLike) {
   }
 }
 
-function strainImageCandidates(filename) {
-  const raw = String(filename || '').trim();
-  if (!raw) return [];
-  const encoded = encodeURIComponent(raw);
-  return Array.from(new Set([
-    `images/strains/${encoded}`,
-    `images/strains/${raw}`,
-    `./images/strains/${encoded}`,
-    `./images/strains/${raw}`,
-    `/images/strains/${encoded}`,
-    `/images/strains/${raw}`
-  ]));
-}
-
 function strainInitials(name) {
   const parts = String(name || '').trim().split(/\s+/).filter(Boolean);
   return (parts.slice(0, 2).map(part => part.charAt(0).toUpperCase()).join('') || 'ST').slice(0, 2);
 }
 
-function getStrainImageHtml(name) {
-  const filename = state.strainImageByKey.get(normalise(name));
-  const fallback = `<span class="strain-art-fallback">${escapeHtml(strainInitials(name))}</span>`;
-  if (!filename) return `<span class="strain-art">${fallback}</span>`;
-  const candidates = strainImageCandidates(filename);
-  if (!candidates.length) return `<span class="strain-art">${fallback}</span>`;
-  return (
-    `<span class="strain-art">` +
-      `<img src="${escapeHtmlAttr(candidates[0])}" alt="${escapeHtmlAttr(name)} strain art" ` +
-      `data-candidates="${escapeHtmlAttr(candidates.join('|'))}" data-idx="0">` +
-      fallback +
-    `</span>`
-  );
-}
-
-function getStrainDetailImageHtml(name) {
-  const filename = state.strainImageByKey.get(normalise(name));
-  const candidates = strainImageCandidates(filename);
-  if (!candidates.length) return '';
-  return (
-    `<figure class="detail-strain-art">` +
-      `<img src="${escapeHtmlAttr(candidates[0])}" alt="${escapeHtmlAttr(name)} strain art" ` +
-      `data-candidates="${escapeHtmlAttr(candidates.join('|'))}" data-idx="0">` +
-    `</figure>`
-  );
-}
-
-function handleStrainImageError(img) {
-  const candidates = String(img.getAttribute('data-candidates') || '').split('|').filter(Boolean);
-  const nextIndex = Number(img.getAttribute('data-idx') || 0) + 1;
-  if (candidates[nextIndex]) {
-    img.setAttribute('data-idx', String(nextIndex));
-    img.src = candidates[nextIndex];
-    return;
-  }
-  const detailFigure = img.closest('.detail-strain-art');
-  if (detailFigure) {
-    detailFigure.remove();
-    return;
-  }
-  img.remove();
+function getStrainInitialsHtml(name) {
+  return `<span class="strain-art"><span class="strain-art-fallback">${escapeHtml(strainInitials(name))}</span></span>`;
 }
 
 function getShopLogoHtml(shopKey, shopName) {
@@ -2361,6 +2356,7 @@ function sanitizeShopIds(shopIds) {
 function toggleSelectedShop(shopId) {
   const id = String(shopId || '').trim();
   if (!id || !isBrowsableShopId(id)) return;
+  state.selectedShopIds = sanitizeShopIds(loadSelectedShopIds());
   if (isShopSelected(id)) {
     state.selectedShopIds = state.selectedShopIds.filter(item => item !== id);
   } else {
@@ -2954,7 +2950,7 @@ function discoveryStrainCardHtml(stat, options = {}) {
   const freshness = stat.freshness || menuAgeInfo(stat.latestDate || '');
   return `
     <button class="discovery-card${options.exact ? ' is-exact-match' : ''}" type="button" data-discovery-strain="${escapeHtmlAttr(stat.key)}">
-      ${getStrainImageHtml(stat.name)}
+      ${getStrainInitialsHtml(stat.name)}
       <span class="discovery-card-copy">
         <strong>${escapeHtml(stat.name)}</strong>
         ${options.exact ? '<small class="search-match-label">Strain · Exact match</small>' : ''}
@@ -3112,7 +3108,7 @@ function renderDiscoveryBrowser() {
     return;
   }
 
-  const isShopBrowser = browserType === 'shops';
+  const isShopBrowser = browserType === 'shops' || browserType === 'saved';
   const rareKeys = browserType === 'rare'
     ? new Set(state.strainStats.filter(stat => stat.shopCount === 2 || stat.shopCount === 3).map(stat => stat.key))
     : null;
@@ -3121,6 +3117,7 @@ function renderDiscoveryBrowser() {
   const allItems = (isShopBrowser
     ? shopRowsFromOfferings(exploreRows())
     : statsFromOfferings(exploreRows()).filter(stat => !rareKeys || rareKeys.has(stat.key)))
+    .filter(item => browserType !== 'saved' || isShopSelected(item.shopId))
     .map(item => isShopBrowser && state.discoveryBrowserPosition && Array.isArray(item.coordinates)
       ? { ...item, distanceMeters: discoveryDistanceMetres(state.discoveryBrowserPosition, item.coordinates) }
       : item);
@@ -3166,10 +3163,14 @@ function renderDiscoveryBrowser() {
   const remaining = Math.max(0, filteredItems.length - visibleItems.length);
 
   els.discoveryBrowser.hidden = false;
-  els.discoveryBrowserTitle.textContent = isShopBrowser ? 'Coffeeshop browser' : 'Strain browser';
+  const cityLabel = exploreFilters.city ? ` in ${exploreFilters.city}` : '';
+  els.discoveryBrowserTitle.textContent = isShopBrowser
+    ? `${filteredItems.length.toLocaleString()} coffeeshop${filteredItems.length === 1 ? '' : 's'}${cityLabel}`
+    : `Strain browser${cityLabel}`;
+  if (browserType === 'saved') els.discoveryBrowserTitle.textContent = `Saved shops${cityLabel}`;
   els.discoveryBrowserCopy.textContent = isShopBrowser
-    ? 'Browse every coffeeshop, then sort and filter the full set without leaving the database.'
-    : 'Browse every available strain, then sort and filter the full set without leaving the database.';
+    ? 'Compare published menus and listed prices.'
+    : 'Compare known menu listings.';
   if (rareKeys) {
     els.discoveryBrowserTitle.textContent = 'Strains listed by 2–3 shops';
     els.discoveryBrowserCopy.textContent = 'These strains appear on menus from two or three coffeeshops nationwide.';
@@ -3180,7 +3181,7 @@ function renderDiscoveryBrowser() {
     : 'Try Gelato, Haze, or Hybrid...';
   els.discoveryBrowserCount.textContent = query
     ? `${filteredItems.length.toLocaleString()} match${filteredItems.length === 1 ? '' : 'es'}`
-    : `${filteredItems.length.toLocaleString()} available`;
+    : `${filteredItems.length.toLocaleString()} ${isShopBrowser ? `shop${filteredItems.length === 1 ? '' : 's'}` : `strain${filteredItems.length === 1 ? '' : 's'}`} with menu records`;
   if (els.discoveryBrowserOrder) els.discoveryBrowserOrder.textContent = discoverySortLabel(state.discoveryBrowserSort);
   if (els.discoveryBrowserFreshness) els.discoveryBrowserFreshness.value = state.discoveryBrowserFreshness;
   if (els.discoveryBrowserPrice) els.discoveryBrowserPrice.value = state.discoveryBrowserPrice;
@@ -3189,7 +3190,9 @@ function renderDiscoveryBrowser() {
     ? visibleItems.map(item => isShopBrowser ? discoveryShopCardHtml(item) : discoveryStrainCardHtml(item, {
         exact: Boolean(query && normaliseSearchText(item.name) === query)
       })).join('')
-    : `<div class="discovery-empty">No ${isShopBrowser ? 'coffeeshops' : 'strains'} match this filter.</div>`;
+    : `<div class="discovery-empty">${browserType === 'saved' && !state.selectedShopIds.length
+      ? 'No saved shops yet. Save a shop from its menu or the map.'
+      : `No ${isShopBrowser ? 'coffeeshops' : 'strains'} match these filters.`}</div>`;
   els.discoveryBrowserMore.hidden = remaining === 0;
   const moreButton = els.discoveryBrowserMore.querySelector('[data-load-more-discovery-browser]');
   if (moreButton) {
@@ -3348,7 +3351,9 @@ function renderDiscovery() {
     }))
     .filter(match => match.score > 0)
     .sort((a, b) => b.score - a.score || b.stat.shopCount - a.stat.shopCount || compareStrainName(a.stat, b.stat))
-    .map(match => match.stat);
+    .map(match => resolvedGrower
+      ? statsFromOfferings(match.stat.offerings.filter(item => normaliseSearchText(item.grower) === resolvedGrowerKey))[0]
+      : match.stat);
 
   const growers = new Map();
   rows.forEach(item => {
@@ -3464,6 +3469,7 @@ function priceComparisonHtml(item, listings, baseline = 'average', { oldMenuBadg
   const currency = String(item.price_currency || '€');
   const compared = (listings || []).filter(row =>
     hasComparablePrice(row) &&
+    isCaliListing(row) === isCaliListing(item) &&
     String(row.price_currency || '€') === currency &&
     Number.isFinite(pricePerGram(row)) && pricePerGram(row) > 0
   );
@@ -3526,6 +3532,7 @@ function menuPriceTagHtml(item, listings) {
   const currency = String(item.price_currency || '€');
   const compared = (listings || []).filter(row =>
     hasComparablePrice(row) &&
+    isCaliListing(row) === isCaliListing(item) &&
     String(row.price_currency || '€') === currency &&
     Number.isFinite(pricePerGram(row)) && pricePerGram(row) > 0
   );
@@ -3553,7 +3560,7 @@ function menuListingCardHtml(item, { showAge = true } = {}) {
   const hasPrice = item.price_amount != null && String(item.price_amount).trim() !== '';
   return `
     <article class="menu-line">
-      ${getStrainImageHtml(item.strain_name || 'Unknown strain')}
+      ${getStrainInitialsHtml(item.strain_name || 'Unknown strain')}
       <div class="menu-line-copy">
         <button type="button" class="menu-line-name" data-open-strain-detail="${escapeHtmlAttr(item.strain_name_normalised || normalise(item.strain_name))}">${escapeHtml(item.strain_name || 'Unknown strain')}</button>
         ${meta ? `<span class="menu-line-meta">${escapeHtml(meta)}</span>` : ''}
@@ -3622,21 +3629,21 @@ function strainListingRowHtml(item, profile, options = {}) {
   const priceParts = menuPriceParts(item);
   const priceText = Number.isFinite(perGram) && perGram > 0 ? money(perGram, String(item.price_currency || '€')) : priceParts.primary;
   const packText = priceParts.secondary ? priceParts.primary : '';
-  const judgement = hasComparablePrice(item) && Number.isFinite(perGram) && perGram > 0 && profile && profile.shopCount >= 2
-    ? priceJudgementFor(perGram, profile.median)
-    : null;
+  const typical = hasComparablePrice(item) && Number.isFinite(perGram) && perGram > 0 ? typicalPriceFor(profile, item) : null;
+  const judgement = typical ? priceJudgementFor(perGram, typical) : null;
   const notes = [
     normalise(item.strain_name) !== normalise(options.strainName) ? item.strain_name : '',
-    Number(item.is_cali) === 1 ? 'Cali' : '',
-    Number(item.is_legal) === 1 ? 'Legal project' : '',
     item.grower ? `Grower: ${item.grower}` : '',
     String(item.notes || '').trim()
   ].filter(Boolean).join(' · ');
   const selected = isShopSelected(shopId);
   const menuDate = displayListingDateValue(item);
   const evidence = menuDate
-    ? listingHasPostedDate(item) ? `Listed on the ${formatDate(menuDate)} menu` : `Seen on a menu ${formatDate(menuDate)}`
-    : 'Menu date unknown';
+    ? listingHasPostedDate(item) ? formatDate(menuDate) : `Seen ${formatDate(menuDate)}`
+    : 'Unknown';
+  const open = shopOpenStatus(shopId);
+  // Below or above typical shows as the price's colour, not a label repeated on every row.
+  const shown = Boolean(judgement && judgement.rank !== 2);
   return `
     <tr class="listing-row" role="row">
       <td class="listing-shop" role="cell">
@@ -3644,13 +3651,13 @@ function strainListingRowHtml(item, profile, options = {}) {
           ${getShopLogoHtml(item.shop_key, shopName)}
           <strong>${escapeHtml(shopName)}</strong>
         </a>
+        ${listingChipsHtml(item)}
         ${notes ? `<small>${escapeHtml(notes)}</small>` : ''}
       </td>
-      <td class="listing-city" role="cell">${escapeHtml(item.shop_city || '')}</td>
+      <td class="listing-city" role="cell">${escapeHtml(item.shop_city || '')}${open ? `<small class="listing-open is-${open.state}">${escapeHtml(open.short)}</small>` : ''}</td>
       <td class="num listing-price" role="cell">
-        <strong>${escapeHtml(priceText)}</strong>
+        <strong class="listing-price-value${shown ? (judgement.rank < 2 ? ' is-below' : ' is-above') : ''}"${shown ? ` title="${escapeHtmlAttr(judgement.label)}"` : ''}>${escapeHtml(priceText)}${shown ? `<span class="sr-only"> (${escapeHtml(judgement.label.toLowerCase())})</span>` : ''}</strong>
         ${packText ? `<small>${escapeHtml(packText)}</small>` : ''}
-        ${judgement && judgement.rank !== 2 ? `<small class="price-judgement ${judgement.className}">${escapeHtml(judgement.label)}</small>` : ''}
         ${priceCheckBadgeHtml(item, 'small')}
       </td>
       <td class="num listing-date" role="cell">${isOldMenu(item) ? '<span class="age-badge is-old">Old menu</span> ' : ''}<span>${escapeHtml(evidence)}</span></td>
@@ -3665,6 +3672,24 @@ function strainListingRowHtml(item, profile, options = {}) {
 function shopAddress(shopId) {
   const shop = state.shopById.get(String(shopId));
   return String((shop && shop.address) || '').trim();
+}
+
+/** "Open until 01:00" and friends, in Dutch time; null without hours. */
+function shopOpenStatus(shopId) {
+  const hours = shopOpeningHours(shopId);
+  const api = window.BudfinderHours;
+  if (!hours || !api) return null;
+  const result = api.status(hours);
+  return result.state === 'unknown' ? null : result;
+}
+
+function listingChipsHtml(item) {
+  return [
+    isCaliListing(item) ? '<span class="listing-chip is-cali">Cali</span>' : '',
+    Number(item && item.is_legal) === 1
+      ? '<span class="listing-chip is-legal" title="Grown under the Dutch regulated cannabis trial">Legal project</span>'
+      : ''
+  ].join('');
 }
 
 function shopOpeningHours(shopId) {
@@ -3686,9 +3711,15 @@ function shopHoursHtml(hours) {
   const today = dutchWeekday();
   const todayEntry = hours.days.find(day => day.day === today);
   const checked = formatDate(hours.checked_at_utc || state.openingHoursCheckedAt);
+  const api = window.BudfinderHours;
+  const open = api ? api.status(hours) : null;
+  const now = open && open.state !== 'unknown'
+    ? ` <span class="listing-open is-${escapeHtmlAttr(open.state)}">· ${escapeHtml(open.label)}</span>`
+    : (todayEntry ? ` <span>· today ${escapeHtml(todayEntry.hours)}</span>` : '');
   return `
     <details class="shop-menu-hours">
-      <summary>Opening hours${todayEntry ? ` <span>· today ${escapeHtml(todayEntry.hours)}</span>` : ''}</summary>
+      <summary>Opening hours${now}</summary>
+      ${api && api.summaryText(hours) ? `<p class="shop-menu-hours-summary">${escapeHtml(api.summaryText(hours))}</p>` : ''}
       <table>
         <tbody>${hours.days.filter(day => day && day.day && day.hours).map(day => `
           <tr${day.day === today ? ' class="is-today"' : ''}><th scope="row">${escapeHtml(day.day)}</th><td>${escapeHtml(day.hours)}</td></tr>`).join('')}
@@ -3703,8 +3734,11 @@ function shopMenuHeaderHtml(row, listings, { detail = false } = {}) {
   // The shop's own figures: an old menu still has a cheapest price of its own.
   const prices = listings.filter(item => !isPriceChecked(item)).map(pricePerGram).filter(value => Number.isFinite(value) && value > 0);
   const cityKey = normalise(row.city || '');
-  const cityPrices = (state.offerings || [])
-    .filter(item => cityKey && normalise(item.shop_city || '') === cityKey && hasComparablePrice(item))
+  // The city's typical price leaves Cali apart, as on the city pages.
+  const cityListings = (state.offerings || [])
+    .filter(item => cityKey && normalise(item.shop_city || '') === cityKey && hasComparablePrice(item));
+  const regularCity = cityListings.filter(item => !isCaliListing(item));
+  const cityPrices = (regularCity.length ? regularCity : cityListings)
     .map(pricePerGram).filter(value => Number.isFinite(value) && value > 0);
   const oldMenu = listings.length > 0 && listings.every(isOldMenu);
   const newestTime = latestListingTime(listings);
@@ -3715,7 +3749,7 @@ function shopMenuHeaderHtml(row, listings, { detail = false } = {}) {
   const address = shopAddress(row.shopId);
   const menuSource = row.shopUrl || shopLinkForId(row.shopId);
   const count = `${listings.length.toLocaleString()} menu item${listings.length === 1 ? '' : 's'}`;
-  const stat = (label, value) => `<div><dt>${escapeHtml(label)}</dt><dd>${escapeHtml(value)}</dd></div>`;
+  const stat = (label, value, icon = '') => `<div${icon ? ` class="has-icon icon-${icon}"` : ''}><dt>${escapeHtml(label)}</dt><dd>${escapeHtml(value)}</dd></div>`;
   return `
     <header class="${detail ? 'detail-header' : 'shop-menu-hero'} shop-menu-header">
       <div class="shop-menu-identity">
@@ -3730,13 +3764,18 @@ function shopMenuHeaderHtml(row, listings, { detail = false } = {}) {
       </div>
       ${oldMenu ? '<p class="shop-menu-old-note">This menu is over a year old, so its prices are left out of comparisons.</p>' : ''}
       <dl class="shop-menu-stats">
-        ${stat('Typical price', prices.length ? money(median(prices)) : 'Unknown')}
-        ${stat('Cheapest', prices.length ? money(Math.min(...prices)) : 'Unknown')}
-        ${stat(`${row.city || 'City'} typical`, cityPrices.length ? money(median(cityPrices)) : 'Unknown')}
+        ${stat('Typical price', prices.length ? money(median(prices)) : 'Unknown', 'price')}
+        ${stat('Cheapest', prices.length ? money(Math.min(...prices)) : 'Unknown', 'cheapest')}
+        ${stat('Menu items', listings.length.toLocaleString(), 'listings')}
+        ${stat(`${row.city || 'City'} typical`, cityPrices.length ? money(median(cityPrices)) : 'Unknown', 'shops')}
       </dl>
-      <p class="shop-menu-key">Typical prices are medians: the middle listed price per gram, so a menu's mix (Cali items, for example) affects them. Menus are a guide and stock changes, so check with the shop before travelling for a specific item.</p>
+      <details class="shop-menu-explain">
+        <summary>How these prices work</summary>
+        <p class="shop-menu-key">Typical prices are medians: the middle listed price per gram, so a menu's mix (Cali items, for example) affects them. Menus are a guide and stock changes, so check with the shop before travelling for a specific item.</p>
+      </details>
       <div class="shop-menu-actions">
         <a class="is-primary" href="${escapeHtmlAttr(mapUrl)}">View on map</a>
+        ${state.shopPages[String(row.shopId)] ? `<a href="${escapeHtmlAttr(state.shopPages[String(row.shopId)])}">Shop page</a>` : ''}
         <button type="button" data-toggle-map-shop="${escapeHtmlAttr(row.shopId)}" class="${selected ? 'is-active' : ''}" aria-pressed="${selected}">${selected ? 'Saved shop' : 'Save shop'}</button>
       </div>
       ${shopHoursHtml(shopOpeningHours(row.shopId))}
@@ -3781,7 +3820,7 @@ function renderShopMenuBrowser() {
     rows[0];
   if (!row) {
     syncShopCategoryOptions([]);
-    els.shopMenuBrowser.innerHTML = '<div class="empty">No coffeeshop menus match this search. Try a shorter shop name or clear one filter.</div>';
+    els.shopMenuBrowser.innerHTML = '<div class="empty is-no-match">No coffeeshop menus match this search. Try a shorter shop name or clear one filter.</div>';
     return;
   }
   state.activeShopId = row.shopId;
@@ -3817,7 +3856,7 @@ function renderShopMenuBrowser() {
   });
   els.shopMenuBrowser.innerHTML = `
     ${shopMenuHeaderHtml(row, allListings)}
-    ${groups.size ? shopMenuSectionsHtml(groups, `browser-menu-${row.shopId}`, { sharedDateItem: commonMenuDateItem(allListings) }) : '<div class="empty">No menu listings match these shop menu filters.</div>'}
+    ${groups.size ? shopMenuSectionsHtml(groups, `browser-menu-${row.shopId}`, { sharedDateItem: commonMenuDateItem(allListings) }) : '<div class="empty is-no-match">No menu listings match these shop menu filters.</div>'}
   `;
 }
 
@@ -4037,7 +4076,7 @@ function menuSearchEmptyHtml(city, correction = '') {
     stale: ' Only menus dated over 60 days ago are shown.',
     unknown: ' Only menus with an unknown date are shown.'
   }[age] || '';
-  return `<div class="empty menu-search-empty">
+  return `<div class="empty is-no-match menu-search-empty">
     <p>No matches in the menus we’ve seen${scope}.${ageText} Shops may have unlisted items.</p>
     ${correction ? `<button type="button" data-similar-strain="${escapeHtmlAttr(correction)}">Search for ${escapeHtml(correction)}</button>` : ''}
     ${age ? `<button type="button" data-include-menu-dates>${['fresh', 'ageing'].includes(age) ? 'Include older menus' : 'Include all menu dates'}</button>` : ''}
@@ -4100,8 +4139,7 @@ function renderDetailContents() {
           <div class="detail-header-copy">
             <p class="detail-eyebrow">Strain profile</p>
             <h2>${escapeHtml(stat.name)}</h2>
-            <p class="strain-profile-summary">${shopIds.length.toLocaleString()} shop${shopIds.length === 1 ? '' : 's'} · ${listings.length.toLocaleString()} listing${listings.length === 1 ? '' : 's'} · Exact strain name${explore?.active(exploreFilters).length ? ' · Filters applied' : ''}</p>
-            ${listings.length ? strainPriceLineHtml(profile, listings) : ''}
+            <p class="strain-profile-summary">${shopIds.length.toLocaleString()} shop${shopIds.length === 1 ? '' : 's'} · ${listings.length.toLocaleString()} listing${listings.length === 1 ? '' : 's'} · Exact strain name${exploreFilters.grower ? ` · Grower ${escapeHtml(exploreFilters.grower)}` : ''}${explore?.active(exploreFilters).length ? ' · Filters applied' : ''}</p>
             <div class="detail-meta-row">
               ${filteredStat.topType ? `<span class="chip type-${escapeHtml(filteredStat.topType)}">${escapeHtml(filteredStat.topType)}</span>` : ''}
               ${filteredStat.caliCount ? `<span class="chip cali">${filteredStat.caliCount} cali listing${filteredStat.caliCount === 1 ? '' : 's'}</span>` : ''}
@@ -4109,6 +4147,7 @@ function renderDetailContents() {
             </div>
           </div>
         </div>
+        ${listings.length ? strainKpisHtml(profile, listings, shopIds.length) : ''}
         <div class="strain-profile-filters">
           ${strainCityFilterHtml(acrossCities, city)}
           <label class="strain-city-filter"><span>Menu age</span><select data-profile-age>
@@ -4117,6 +4156,7 @@ function renderDetailContents() {
           ${listingSortSelectHtml()}
         </div>
         <div class="detail-actions">
+          ${exploreFilters.grower ? '<button type="button" data-all-growers>Compare all growers</button>' : ''}
           <button type="button" data-select-strain="${escapeHtmlAttr(stat.key)}">${isSelected(stat.key) ? 'Remove saved strain' : 'Save strain'}</button>
           <a href="${escapeHtmlAttr(mapUrl)}" data-map-strain-shops="${escapeHtmlAttr(shopIds.join(','))}" data-strain-name="${escapeHtmlAttr(stat.name)}" data-strain-shops="${escapeHtmlAttr(shopIds.join(','))}">View on map</a>
         </div>
@@ -4139,15 +4179,16 @@ function renderDetailContents() {
         ` : ''}
       </section>
       <div id="detail-explore-filters" class="explore-filters"></div>
-      <section class="detail-section strain-profile-statistics" id="strain-price-details" tabindex="-1">
-        ${getStrainDetailImageHtml(stat.name)}
+      <details class="detail-section strain-profile-statistics" id="strain-price-details">
+        <summary>Average, price range and menu dates</summary>
         <div class="shop-menu-summary-grid">
           ${statTileHtml('Average price', profile.average == null ? 'Unknown' : money(profile.average), 'Across compared listings')}
           ${priceExtremeTileHtml('Lowest price', profile, profile.low)}
           ${priceExtremeTileHtml('Highest price', profile, profile.high)}
           ${statTileHtml('Known listings', listings.length.toLocaleString(), comparedListingsNote(listings, profile.count))}
         </div>
-      </section>
+        <p class="shop-menu-key">Typical prices are medians: the middle listed price per gram. Cali listings are compared with other Cali listings. Menus over a year old and prices marked for checking are shown but left out of comparisons.</p>
+      </details>
     `;
     return;
   }
@@ -4230,7 +4271,7 @@ function renderFreshStrainRows(stats) {
   els.strainsSummary.textContent = `${rows.length.toLocaleString()} strain${rows.length === 1 ? '' : 's'} entered in the newest data drop on ${formatDate(new Date(newestTime).toISOString())} · ${listingTotal.toLocaleString()} listing${listingTotal === 1 ? '' : 's'}.`;
 
   if (!visibleRows.length) {
-    els.strainGrid.innerHTML = '<div class="empty">No strains match the newest data drop under these filters.</div>';
+    els.strainGrid.innerHTML = '<div class="empty is-no-match">No strains match the newest data drop under these filters.</div>';
     return;
   }
 
@@ -4245,7 +4286,7 @@ function renderFreshStrainRows(stats) {
     return `
       <article class="fresh-shop-row is-strain-row${selected ? ' is-selected' : ''}">
         <div class="fresh-shop-main">
-          ${getStrainImageHtml(row.stat.name)}
+          ${getStrainInitialsHtml(row.stat.name)}
           <div class="fresh-shop-copy">
             <strong class="fresh-shop-name">${escapeHtml(row.stat.name)}</strong>
             <span class="fresh-shop-meta">${row.shopCount.toLocaleString()} shop${row.shopCount === 1 ? '' : 's'} · ${row.listingCount.toLocaleString()} new listing${row.listingCount === 1 ? '' : 's'} · ${escapeHtml(lowLabel)}</span>
@@ -4283,7 +4324,7 @@ function renderStrains(stats) {
   const visibleStats = stats.slice(0, state.visibleStrainLimit);
   els.strainsSummary.textContent = `${stats.length.toLocaleString()} ${mode} strain${stats.length === 1 ? '' : 's'}${family} match the current filters${sortSuffix}.`;
   if (!stats.length) {
-    els.strainGrid.innerHTML = '<div class="empty">No strains match these filters. Try clearing one filter, widening the price range, or searching a shorter name.</div>';
+    els.strainGrid.innerHTML = '<div class="empty is-no-match">No strains match these filters. Try clearing one filter, widening the price range, or searching a shorter name.</div>';
     if (els.strainMoreRow) els.strainMoreRow.hidden = true;
     return;
   }
@@ -4519,7 +4560,7 @@ function renderCommonShopBoard(stats) {
 
   const rows = getCommonShopRows(stats);
   if (!rows.length) {
-    els.commonShopBoard.innerHTML = '<div class="empty">No shops match every saved strain under the current filters. Try removing one strain or widening the filters.</div>';
+    els.commonShopBoard.innerHTML = '<div class="empty is-no-match">No shops match every saved strain under the current filters. Try removing one strain or widening the filters.</div>';
     return;
   }
 
@@ -4659,7 +4700,7 @@ function renderCompare() {
     return `
       <article class="comparison-card">
         <div class="comparison-card-main">
-          ${getStrainImageHtml(stat.name)}
+          ${getStrainInitialsHtml(stat.name)}
           <div class="comparison-card-copy">
             <h3>${escapeHtml(stat.name)}</h3>
           </div>
@@ -4707,7 +4748,7 @@ function renderFreshShopRows(rows, mode = 'fresh', options = {}) {
     els.shopsSummary.textContent = `${visibleRows.length.toLocaleString()} shops ordered by ${label}. Use Inspect to open a full menu without losing the list.`;
   }
   if (!visibleRows.length) {
-    els.shopList.innerHTML = '<div class="empty">No shops match these filters. Try clearing a filter or searching a different coffeeshop.</div>';
+    els.shopList.innerHTML = '<div class="empty is-no-match">No shops match these filters. Try clearing a filter or searching a different coffeeshop.</div>';
     return;
   }
 
@@ -4824,7 +4865,7 @@ function renderShops(filteredOfferings) {
   const wantedNote = selected.size ? ' Saved-strain matches are highlighted.' : '';
   els.shopsSummary.textContent = `${rows.length.toLocaleString()} shops match the current filters, ${sortSummary} · ${dealTotal.toLocaleString()} below-average price${dealTotal === 1 ? '' : 's'}.${wantedNote}`;
   if (!rows.length) {
-    els.shopList.innerHTML = '<div class="empty">No shops match these filters. Try clearing a filter, widening the price range, or searching a different area.</div>';
+    els.shopList.innerHTML = '<div class="empty is-no-match">No shops match these filters. Try clearing a filter, widening the price range, or searching a different area.</div>';
     return;
   }
   els.shopList.innerHTML = rows.slice(0, 180).map(row => {
@@ -5088,6 +5129,11 @@ function applyInitialUrlState() {
   if (explore) {
     exploreFilters = explore.fromUrl(window.location.href);
     if (!params.has('filter_city') && params.get('city')) exploreFilters = explore.clean({ ...exploreFilters, city: params.get('city') });
+    // Strain results start in the city the visitor last chose, when the strain is listed there.
+    if (!params.has('filter_city') && !params.get('city') && params.get('detail') === 'strain') {
+      const city = homeCityForStrain(params.get('strain') || params.get('search') || '');
+      if (city) exploreFilters = explore.clean({ ...exploreFilters, city });
+    }
     exploreFilterControls.forEach(control => control.set(exploreFilters));
     if (els.discoveryBrowserSearch) els.discoveryBrowserSearch.value = params.get('browse_search') || '';
     state.discoveryBrowserSort = ['name', 'freshness', 'price-low', 'price-high', 'stocked'].includes(params.get('browse_sort')) ? params.get('browse_sort') : 'name';
@@ -5167,16 +5213,17 @@ async function init() {
   els.status.textContent = 'Loading nationwide menu data...';
   els.discoverySuggestions.hidden = true;
   try {
-    const [offerings, shops, manifest, imageMapCsv, locationCatalog, openingHours] = await Promise.all([
+    const [offerings, shops, manifest, locationCatalog, openingHours, shopPages] = await Promise.all([
       loadJson('database/active_offerings.json'),
       // Shop records are required to validate listings and saved shop IDs.
       loadJson('database/shops.json'),
       loadJson('database/manifest.json').catch(() => null),
-      loadText('database/strain_image_map.csv').catch(() => ''),
       loadLocationCatalog(),
       // Optional: shop pages simply leave hours out without it.
-      loadJson('database/opening_hours.json').catch(() => null)
+      loadJson('database/opening_hours.json').catch(() => null),
+      window.BudfinderData?.shopPages ? window.BudfinderData.shopPages() : Promise.resolve({ shops: {} })
     ]);
+    state.shopPages = (shopPages && shopPages.shops) || {};
     state.openingHours = (openingHours && typeof openingHours.shops === 'object' && openingHours.shops) || {};
     state.openingHoursCheckedAt = (openingHours && openingHours.fetched_at_utc) || '';
     // Never replace a visitor's saved shops using a missing or malformed catalogue.
@@ -5196,8 +5243,10 @@ async function init() {
     const canonicalCatalogCity = value => (
       catalogCityLabels.get(cityScopeSlug(value)) || String(value || '').trim()
     );
+    const displayStrain = window.BudfinderData?.strainName || (name => name);
     const loadedOfferings = (Array.isArray(offerings) ? offerings : []).map(item => ({
       ...item,
+      strain_name: displayStrain(item && item.strain_name),
       shop_city: canonicalCatalogCity(item && item.shop_city)
     }));
     state.shops = (Array.isArray(shops) ? shops : []).map(shop => ({
@@ -5222,7 +5271,6 @@ async function init() {
     syncSearchScopeControls();
     state.listingCheckBatch = buildListingCheckBatchSignal(state.offerings);
     state.hiddenUnavailableListingCount = Math.max(0, loadedOfferings.length - state.allOfferings.length);
-    state.strainImageByKey = buildStrainImageMap(imageMapCsv);
     state.shopLogoByKey = locationCatalog && locationCatalog.shopLogoByKey instanceof Map
       ? locationCatalog.shopLogoByKey
       : new Map();
@@ -5239,9 +5287,6 @@ async function init() {
     saveSelectedShopIds();
     populateFilters();
     setupPriceBand();
-    const exported = manifest && manifest.exported_at_utc
-      ? ` Snapshot ${new Date(manifest.exported_at_utc).toLocaleString()}.`
-      : '';
     const activeDataset = activeLocationDataset();
     const datasetLabel = activeDataset?.label || 'the Netherlands';
     const scopedLoadedListingCount = activeDataset
@@ -5253,7 +5298,7 @@ async function init() {
           ? ` Excluded ${scopedUnavailableListingCount.toLocaleString()} unavailable ${datasetLabel} listing${scopedUnavailableListingCount === 1 ? '' : 's'}.`
           : ` Excluded ${scopedUnavailableListingCount.toLocaleString()} unavailable listing${scopedUnavailableListingCount === 1 ? '' : 's'} nationwide.`)
       : '';
-    els.status.textContent = `Ready: ${state.offerings.length.toLocaleString()} known menu listings across ${state.strainStats.length.toLocaleString()} strains in ${datasetLabel}.${exported}${hidden}${listingCheckBatchNote()}`;
+    els.status.textContent = `Ready: ${state.offerings.length.toLocaleString()} menu listings across ${state.strainStats.length.toLocaleString()} strains in ${datasetLabel}.${hidden}`;
     applyInitialUrlState();
     initExploreFilters();
     setView(state.view);
@@ -5722,6 +5767,8 @@ function handleDiscoveryClick(event) {
   }
   const strainCard = event.target.closest('[data-discovery-strain]');
   if (strainCard) {
+    const grower = resolvedGrowerForSearch(els.search?.value || '');
+    if (grower && explore) exploreFilters = explore.clean({ ...exploreFilters, grower });
     openStrainDetail(strainCard.dataset.discoveryStrain);
     return;
   }
@@ -5798,7 +5845,7 @@ if (els.discoveryBrowserFilterReset) {
 
 if (els.detailView) {
   els.detailView.addEventListener('change', event => {
-    if (event.target.matches('[data-profile-city]')) setExploreFilters({ ...exploreFilters, city: event.target.value });
+    if (event.target.matches('[data-profile-city]')) chooseExploreFilters({ ...exploreFilters, city: event.target.value });
     if (event.target.matches('[data-profile-age]')) setExploreFilters({ ...exploreFilters, age: event.target.value });
     if (event.target.matches('[data-profile-sort]')) {
       const [key, dir] = event.target.value.split(':');
@@ -5807,6 +5854,10 @@ if (els.detailView) {
     }
   });
   els.detailView.addEventListener('click', event => {
+    if (event.target.closest('[data-all-growers]')) {
+      setExploreFilters({ ...exploreFilters, grower: '' });
+      return;
+    }
     if (event.target.closest('[data-include-menu-dates]')) {
       setExploreFilters({ ...exploreFilters, age: '' });
       els.detailView.querySelector('[data-profile-age]')?.focus({ preventScroll: true });
@@ -5904,15 +5955,17 @@ els.clearSelectedShops.addEventListener('click', () => {
 });
 
 document.addEventListener('error', event => {
-  if (event.target && event.target.matches && event.target.matches('.strain-art img')) {
-    handleStrainImageError(event.target);
-  }
   if (event.target && event.target.matches && event.target.matches('.shop-art img')) {
     handleShopLogoError(event.target);
   }
 }, true);
 
 window.addEventListener('storage', event => {
+  if (event.key === SELECTED_SHOPS_STORAGE_KEY) {
+    state.selectedShopIds = sanitizeShopIds(loadSelectedShopIds());
+    render();
+    return;
+  }
   if (!STRAIN_SHELF_STORAGE_KEYS.includes(event.key)) return;
   loadSharedShelf();
   render();
@@ -5920,6 +5973,7 @@ window.addEventListener('storage', event => {
 
 window.addEventListener('pageshow', () => {
   if (!state.strainStats.length) return;
+  state.selectedShopIds = sanitizeShopIds(loadSelectedShopIds());
   loadSharedShelf();
   render();
 });
